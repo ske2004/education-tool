@@ -40,6 +40,7 @@ func _run() -> void:
 		"test_every_place_builds",
 		"test_water_and_weather_build",
 		"test_animals_build",
+		"test_dictionaries_read_as_tables",
 	]:
 		current = test
 		call(test)
@@ -365,9 +366,25 @@ func test_play_mode_talk_pick_up_and_travel() -> void:
 	check(play.state.inventory.has("notebook"), "picking up adds to the backpack")
 	check(play.overlay.visible, "the item's description is shown")
 	play._close_card()
+	play._inspect("notebook")
+	check(play.overlay.visible and play.busy, "a backpack item can be opened again")
+	check(play.card_box.find_children("*", "GridContainer", true, false).size() == 1, "the notebook's terms show as a table")
+	play._close_card()
+	check(not play.busy, "closing the item resumes play")
 	await _frames(2)
 	play.queue_free()
 	await _frames(1)
+
+
+func test_dictionaries_read_as_tables() -> void:
+	var t: Dictionary = PlayMode.table_rows("Words from the market:\napple - jablko\npear - hruška\n\nbread - chléb")
+	check(t.get("intro") == "Words from the market:", "an intro line stays above the table")
+	check(t.get("rows") == [["apple", "jablko"], ["pear", "hruška"], ["bread", "chléb"]], "each line becomes a row")
+	check(PlayMode.table_rows("sun = slunce\nrain = déšť")["rows"].size() == 2, "= works as a separator")
+	check(PlayMode.table_rows("sun\tslunce\nrain\tdéšť")["rows"].size() == 2, "tabs work as a separator")
+	check(PlayMode.table_rows("Find the key. It is under the well.").is_empty(), "a plain hint is not a table")
+	check(PlayMode.table_rows("one - two").is_empty(), "a single pair is not a table")
+	check(PlayMode.table_rows("Go north - then\nturn left at the tree").is_empty(), "lines without a pair each are not a table")
 
 
 ## Touches go through the root viewport like real ones, so the HUD gets first pick.
