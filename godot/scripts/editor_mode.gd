@@ -381,7 +381,7 @@ func _click(point: Vector2, keep_tool: bool, ray_hit := "") -> void:
 			story["characters"].append(character)
 			key = "character:" + character["id"]
 		"item":
-			var item := {"id": StoryData.new_id(story, "items", "item"), "name": "New item",
+			var item := {"id": StoryData.new_fact_id(story, "item"), "name": "New item",
 					"place": place_id, "pos": spot}
 			StoryData.fill_item(item)
 			story["items"].append(item)

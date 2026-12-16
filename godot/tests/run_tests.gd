@@ -41,6 +41,10 @@ func _run() -> void:
 		"test_water_and_weather_build",
 		"test_animals_build",
 		"test_dictionaries_read_as_tables",
+		"test_steps_from_old_file",
+		"test_step_ids_avoid_items",
+		"test_deleted_item_does_not_become_step",
+		"test_step_uses_and_problems",
 	]:
 		current = test
 		call(test)
@@ -75,6 +79,44 @@ func check(condition: bool, what: String) -> void:
 
 func sample() -> Dictionary:
 	return StoryData.load_file(SAMPLE)["story"]
+
+
+func test_steps_from_old_file() -> void:
+	var s := sample()
+	check(not StoryData.find(s, "steps", "learned_cycle").is_empty(), "a fact in sets becomes a step")
+	check(StoryData.step_name(s, "learned_cycle") == "Learned cycle", "old facts get readable names")
+	check(StoryData.find(s, "steps", "notebook").is_empty(), "an item used as a condition isn't a step")
+	var again := StoryData.normalized(s)
+	check(again["steps"].size() == s["steps"].size(), "normalizing twice adds nothing")
+
+
+func test_step_ids_avoid_items() -> void:
+	var s := sample()
+	var id := StoryData.new_fact_id(s, "Notebook")
+	check(id != "notebook" and StoryData.find(s, "items", id).is_empty(), "a step can't take an item's id")
+	s["steps"].append({"id": id, "name": "Notebook"})
+	check(StoryData.new_fact_id(s, "Notebook") != id, "or another step's id")
+
+
+func test_deleted_item_does_not_become_step() -> void:
+	var s := sample()
+	s["items"].clear()
+	s = StoryData.normalized(s)
+	check(StoryData.find(s, "steps", "notebook").is_empty(), "a deleted item doesn't come back as a step")
+	check(StoryData.problems(s).any(func(p): return "notebook" in p), "the broken reference is still reported")
+
+
+func test_step_uses_and_problems() -> void:
+	var s := sample()
+	var uses := StoryData.step_uses(s, "learned_cycle")
+	check(uses["sets"].size() == 1, "one choice completes learned_cycle")
+	check(uses["requires"].size() == 2 and uses["unless"].size() == 2, "two lines need it, two hide with it")
+	check(uses["requires"].has({"character": "mayor", "line": 2, "choice": -1}), "uses point at the line")
+	s["steps"].append({"id": "orphan", "name": "Finds the key"})
+	check(not StoryData.problems(s).any(func(p): return "Finds the key" in p), "an unused step isn't reported")
+	s["characters"][0]["lines"][2]["requires"] = "orphan"
+	check(StoryData.problems(s).has("Nothing completes the step “Finds the key” yet."), "a needed step nothing completes is reported")
+	check(StoryData.problems(s).has("Mayor Lena, line 3: nothing completes the step “Finds the key”."), "missing links use the step's name")
 
 
 func test_sample_is_ready_to_play() -> void:
