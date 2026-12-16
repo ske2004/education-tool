@@ -68,6 +68,16 @@ func _run() -> void:
 	await test_editor_undo_and_redo()
 	current = "test_editor_step_dropdowns"
 	await test_editor_step_dropdowns()
+	current = "test_editor_steps_panel"
+	await test_editor_steps_panel()
+	current = "test_editor_rename_step_keeps_links"
+	await test_editor_rename_step_keeps_links()
+	current = "test_editor_delete_step_and_undo"
+	await test_editor_delete_step_and_undo()
+	current = "test_editor_undo_keeps_steps_panel"
+	await test_editor_undo_keeps_steps_panel()
+	current = "test_editor_new_step_after_undo_is_dropped"
+	await test_editor_new_step_after_undo_is_dropped()
 	print("%d checks, %d failed" % [checks, failures])
 	quit(1 if failures > 0 else 0)
 
@@ -587,6 +597,86 @@ func test_editor_step_dropdowns() -> void:
 	editor.undo()
 	check(StoryData.find(editor.story, "steps", id).is_empty(), "adding a step undoes in one go")
 	check(StoryData.find(editor.story, "characters", "mayor")["lines"][0]["choices"][0]["sets"] == "quest", "including the link")
+	editor.queue_free()
+	await _frames(1)
+
+
+func test_editor_steps_panel() -> void:
+	var editor = StoryEditor.new()
+	root.add_child(editor)
+	editor.load_story(sample(), SAMPLE)
+	editor._select("steps", "")
+	await _frames(2)
+	check(editor.inspector.get_child_count() > 0, "the steps panel builds")
+	var first: String = editor.story["steps"][0]["id"]
+	editor._move_step(0, 1)
+	check(editor.story["steps"][1]["id"] == first, "steps can be moved down")
+	editor._move_step(0, -1)
+	check(editor.story["steps"][1]["id"] == first, "moving past the top does nothing")
+	editor.undo()
+	check(editor.story["steps"][0]["id"] == first, "moving undoes")
+	editor.queue_free()
+	await _frames(1)
+
+
+func test_editor_rename_step_keeps_links() -> void:
+	var editor = StoryEditor.new()
+	root.add_child(editor)
+	editor.load_story(sample(), SAMPLE)
+	await _frames(1)
+	editor._rename_step("learned_cycle", "Knows the water cycle")
+	check(StoryData.step_name(editor.story, "learned_cycle") == "Knows the water cycle", "the step is renamed")
+	var uses := StoryData.step_uses(editor.story, "learned_cycle")
+	check(uses["sets"].size() == 1 and uses["requires"].size() == 2, "renaming keeps every link")
+	editor.queue_free()
+	await _frames(1)
+
+
+func test_editor_delete_step_and_undo() -> void:
+	var editor = StoryEditor.new()
+	root.add_child(editor)
+	editor.load_story(sample(), SAMPLE)
+	await _frames(1)
+	editor._remove_step("learned_cycle")
+	check(StoryData.find(editor.story, "steps", "learned_cycle").is_empty(), "removing deletes the step")
+	var uses := StoryData.step_uses(editor.story, "learned_cycle")
+	check(uses["sets"].is_empty() and uses["requires"].is_empty() and uses["unless"].is_empty(), "and clears its links")
+	editor.undo()
+	check(not StoryData.find(editor.story, "steps", "learned_cycle").is_empty(), "undo brings it back")
+	check(StoryData.step_uses(editor.story, "learned_cycle")["requires"].size() == 2, "with its links")
+	editor.queue_free()
+	await _frames(1)
+
+
+func test_editor_undo_keeps_steps_panel() -> void:
+	var editor = StoryEditor.new()
+	root.add_child(editor)
+	editor.load_story(sample(), SAMPLE)
+	await _frames(1)
+	editor._select("steps", "learned_cycle")
+	editor._remove_step("learned_cycle")
+	editor.undo()
+	check(editor.selected == {"kind": "steps", "id": "learned_cycle"}, "undo keeps the steps panel open")
+	var id: String = editor._new_step("Brand new")
+	editor._select("steps", id)
+	editor.undo()
+	check(editor.selected == {"kind": "steps", "id": ""}, "undoing a step's creation unhighlights it")
+	editor.queue_free()
+	await _frames(1)
+
+
+func test_editor_new_step_after_undo_is_dropped() -> void:
+	var editor = StoryEditor.new()
+	root.add_child(editor)
+	editor.load_story(sample(), SAMPLE)
+	await _frames(1)
+	editor._rename_step("quest", "Takes the job")
+	var opened: Dictionary = editor.story
+	var choice: Dictionary = StoryData.find(editor.story, "characters", "mayor")["lines"][0]["choices"][0]
+	editor.undo()  # the story is swapped while the name dialog is open
+	var count: int = editor.story["steps"].size()
+	editor._finish_new_step(opened, "Finds the key", choice, "sets")
+	check(editor.story["steps"].size() == count, "a stale new-step dialog adds nothing")
 	editor.queue_free()
 	await _frames(1)
 

@@ -642,7 +642,10 @@ func _restore(snapshot: Dictionary) -> void:
 		place_id = story["start_place"]
 		rig.position = Vector3.ZERO
 	var kind: String = selected["kind"]
-	var exists: bool = kind == "story" or (kind == "place" and selected["id"] == place_id) \
+	if kind == "steps" and StoryData.find(story, "steps", selected["id"]).is_empty():
+		selected["id"] = ""
+	var exists: bool = kind == "story" or kind == "steps" \
+			or (kind == "place" and selected["id"] == place_id) \
 			or not _entry(_selected_key()).is_empty()
 	if not exists:
 		selected = {"kind": "place", "id": place_id}
@@ -798,6 +801,7 @@ func _rebuild_outline() -> void:
 	_clear(outline)
 	_section(outline, "STORY")
 	outline.add_child(_list_button(story["title"], selected["kind"] == "story", func(): _select("story", "")))
+	outline.add_child(_list_button("Story steps", selected["kind"] == "steps", func(): _select("steps", "")))
 
 	_section(outline, "PLACES")
 	for place in story["places"]:
@@ -869,6 +873,8 @@ func _rebuild_inspector() -> void:
 			_inspect_character()
 		"item":
 			_inspect_item()
+		"steps":
+			_inspect_steps()
 
 
 func _inspect_story() -> void:
@@ -881,6 +887,102 @@ func _inspect_story() -> void:
 	_row("Goal, shown while playing", _line_edit(story["goal"], _setter(story, "goal")))
 	_row("Starting place", _option(_place_options(), story["start_place"], _setter(story, "start_place", true)))
 	inspector.add_child(_note("Use the Start point tool to choose where students begin.", "MutedLabel"))
+
+
+func _inspect_steps() -> void:
+	_header("Story steps")
+	inspector.add_child(_note("The story's steps in order. A choice completes a step; lines and choices can wait for a step or hide once it's done.", "MutedLabel"))
+	var steps: Array = story["steps"]
+	for i in steps.size():
+		inspector.add_child(_step_card(i))
+	inspector.add_child(_button("Add step", func(): _new_step("New step")))
+
+
+func _step_card(index: int) -> Control:
+	var step: Dictionary = story["steps"][index]
+	var id: String = step["id"]
+	var panel := PanelContainer.new()
+	panel.theme_type_variation = "LinePanel"
+	if selected["id"] == id:
+		var style := StyleBoxFlat.new()
+		style.bg_color = Color(SELECT_COLOR, 0.15)
+		style.border_color = SELECT_COLOR
+		style.set_border_width_all(2)
+		style.set_content_margin_all(8)
+		panel.add_theme_stylebox_override("panel", style)
+	var box := VBoxContainer.new()
+	panel.add_child(box)
+
+	var head := HBoxContainer.new()
+	box.add_child(head)
+	var name := _line_edit(step["name"], func(v): _rename_step(id, v))
+	name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(name)
+	head.add_child(_small_button("↑", func(): _move_step(index, -1)))
+	head.add_child(_small_button("↓", func(): _move_step(index, 1)))
+	head.add_child(_small_button("Delete", func(): _delete_step(id)))
+
+	var uses := StoryData.step_uses(story, id)
+	if uses["sets"].is_empty():
+		box.add_child(_note("Nothing completes this step yet", "WarningLabel"))
+	for group in [["sets", "Done when:"], ["requires", "Unlocks:"], ["unless", "Hides:"]]:
+		if uses[group[0]].is_empty():
+			continue
+		box.add_child(_note(group[1], "MutedLabel"))
+		for use in uses[group[0]]:
+			box.add_child(_small_button(_use_text(use), _go_to.bind("character", use["character"])))
+	return panel
+
+
+## "Mayor Lena: “I'll find out!”" for a step use from `StoryData.step_uses`.
+func _use_text(use: Dictionary) -> String:
+	var character := StoryData.find(story, "characters", use["character"])
+	var line: Dictionary = character["lines"][use["line"]]
+	var text: String = line["text"] if use["choice"] < 0 else line["choices"][use["choice"]]["text"]
+	if text.length() > 60:
+		text = text.substr(0, 57) + "..."
+	return "%s: “%s”" % [character["name"], text]
+
+
+func _rename_step(id: String, name: String) -> void:
+	var step := StoryData.find(story, "steps", id)
+	step["name"] = name
+	_changed(false, true, false, [step, "name"])
+
+
+func _move_step(index: int, delta: int) -> void:
+	var steps: Array = story["steps"]
+	var other := index + delta
+	if other < 0 or other >= steps.size():
+		return
+	var step = steps[index]
+	steps[index] = steps[other]
+	steps[other] = step
+	_changed(false, false, true)
+
+
+func _delete_step(id: String) -> void:
+	var uses := StoryData.step_uses(story, id)
+	var total: int = uses["sets"].size() + uses["requires"].size() + uses["unless"].size()
+	if total == 0:
+		_remove_step(id)
+	else:
+		_ask("%d lines and choices use this step. Remove it from them?" % total, _remove_step.bind(id))
+
+
+## Deletes a step and clears every field that names it.
+func _remove_step(id: String) -> void:
+	for character in story["characters"]:
+		for line in character["lines"]:
+			for key in ["requires", "unless"]:
+				if line[key] == id:
+					line[key] = ""
+			for choice in line["choices"]:
+				for key in ["sets", "requires", "unless"]:
+					if choice[key] == id:
+						choice[key] = ""
+	story["steps"].erase(StoryData.find(story, "steps", id))
+	_changed(false, true, true)
 
 
 func _inspect_place() -> void:
@@ -991,7 +1093,7 @@ func _inspect_character() -> void:
 	_row("Turn (degrees)", _spin(character["rot"], 0, 345, 15, _setter(character, "rot", true)))
 
 	_header("What they say")
-	inspector.add_child(_note("A conversation starts at the first line that can start one and whose conditions hold. Each choice can lead to another line, give or take an item, set a fact for later, or end the story.", "MutedLabel"))
+	inspector.add_child(_note("A conversation starts at the first line that can start one and whose conditions hold. Each choice can lead to another line, give or take an item, complete a story step, or end the story.", "MutedLabel"))
 	var lines: Array = character["lines"]
 	for i in lines.size():
 		inspector.add_child(_line_panel(character, i))
@@ -1146,13 +1248,24 @@ func _new_step(name: String, entry := {}, key := "") -> String:
 	return id
 
 
+## Creates the step a "+ New step…" dialog asked for, unless undo or redo
+## swapped the story while it was open: `entry` would then belong to the old
+## story and the link would be lost.
+func _finish_new_step(opened: Dictionary, name: String, entry: Dictionary, key: String) -> void:
+	if not is_same(opened, story):
+		_status("The story changed while naming the step, so it wasn't added.")
+		return
+	_new_step(name, entry, key)
+
+
 ## A dropdown for a field naming a step (or item), with a link to the step.
 func _step_field(entry: Dictionary, key: String, options: Array) -> Control:
 	var row := HBoxContainer.new()
 	var option := _option(options, entry[key], func(value):
 		if value == NEW_STEP:
+			var opened := story
 			_ask_name("Name the new step, e.g. \"Learns about the water cycle\":", func(name):
-				_new_step(name, entry, key))
+				_finish_new_step(opened, name, entry, key))
 			_inspector_pending = true
 		else:
 			entry[key] = value
