@@ -1,0 +1,28 @@
+- [x] Make the delete option highlight the object
+- [x] Show the city panorama on the main menu
+- [ ] Try to implement basic SSAO
+  - Note, SSAO is pretty slow, maybe I shouldn't do it for the web version
+- [x] Undoing removing a building should bring back it's contents.
+- [x] You should be able to place the player on the roads
+- [x] Place player in the default location in a building
+- [x] Place default walls in the building
+- [x] Add decals to generated objects
+  - [x] Shaded decals
+  - [x] Window decals
+- [ ] UI
+  - [ ] Port widgets to ux.cpp
+  - [ ] Add a z-index property
+  - [ ] Implement a better styling system
+  - [ ] More configurable squircle/border radius
+    - [x] Implementation
+    - [ ] Make it configurable
+  - [ ] Rewrite the debug tree to use the new system
+  - [ ] Add scrolling
+- [ ] glTF export follow-ups (see docs/gltf_export.md)
+  - [ ] Download the .glb in the web build
+  - [ ] Choose the export path
+  - [ ] Godot and Unity import helpers that read the node extras
+  - [ ] Option to keep interiors in the default scene
+  - [ ] Export the time-of-day light
+  - [ ] Option to merge each object's boxes into one mesh
+  - [ ] Export scripts and dialogue
