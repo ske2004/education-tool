@@ -1,3 +1,0 @@
-ancestorEntries = []
-ourEntries = [".github/workflows/package.yml"]
-theirEntries = [".github/workflows/package.yml"]
