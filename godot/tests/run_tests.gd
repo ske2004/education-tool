@@ -495,6 +495,14 @@ func test_editor_places_moves_and_deletes() -> void:
 	await _frames(2)
 	check(editor.inspector.get_child_count() > 0, "the inspector shows the tree")
 
+	# A ray aimed at the tree's crown from the side, whose ground point is
+	# far behind the tree, still picks the tree.
+	var tree_key := "prop:%d" % (editor._place()["props"].size() - 1)
+	var crown: Vector3 = editor._world_bounds(editor.place_node.get_meta("entities")[tree_key]).get_center()
+	var from := crown + Vector3(0, 0.5, 10)
+	check(editor._pick_ray(from, (crown - from).normalized()) == tree_key, "a ray at the tree's crown picks the tree")
+	check(editor._pick_ray(Vector3(50, 10, 50), Vector3.UP) == "", "a ray at the sky picks nothing")
+
 	editor._click(Vector2(-2.0, -0.5), false)
 	check(editor.selected == {"kind": "character", "id": "mayor"}, "clicking the mayor selects her")
 	editor._drag_to(Vector2(-4.0, 1.0))
@@ -544,6 +552,14 @@ func test_editor_undo_and_redo() -> void:
 	editor.redo()
 	check(editor._place()["props"].size() == props_before + 1, "Redo brings the tree back")
 	check(editor.dirty, "undo and redo mark the story unsaved")
+
+	# A ray aimed at the tree's crown from the side, whose ground point is
+	# far behind the tree, still picks the tree.
+	var tree_key := "prop:%d" % (editor._place()["props"].size() - 1)
+	var crown: Vector3 = editor._world_bounds(editor.place_node.get_meta("entities")[tree_key]).get_center()
+	var from := crown + Vector3(0, 0.5, 10)
+	check(editor._pick_ray(from, (crown - from).normalized()) == tree_key, "a ray at the tree's crown picks the tree")
+	check(editor._pick_ray(Vector3(50, 10, 50), Vector3.UP) == "", "a ray at the sky picks nothing")
 
 	editor._click(Vector2(-2.0, -0.5), false)
 	var mayor_pos: Array = StoryData.find(editor.story, "characters", "mayor")["pos"].duplicate()

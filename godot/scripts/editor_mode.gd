@@ -297,8 +297,16 @@ func _on_view_input(event: InputEvent) -> void:
 		view.grab_focus()
 		if event.pressed:
 			var point = _ground(event.position)
+			var hit := ""
+			if tool == "select":
+				hit = _pick_ray(rig.camera.project_ray_origin(event.position),
+						rig.camera.project_ray_normal(event.position))
 			if point != null:
-				_click(point, event.shift_pressed)
+				_click(point, event.shift_pressed, hit)
+			elif hit != "":
+				_select_key(hit)
+				dragging = hit
+				_drag_moved = false
 		elif dragging != "":
 			dragging = ""
 			if _drag_moved:
@@ -336,13 +344,15 @@ func _ground(screen: Vector2):
 	return Vector2(hit.x, hit.z)
 
 
-func _click(point: Vector2, keep_tool: bool) -> void:
+## `ray_hit` is what a ray from the camera hit, from `_pick_ray`; the Select
+## tool prefers it over the ground point.
+func _click(point: Vector2, keep_tool: bool, ray_hit := "") -> void:
 	var place := _place()
 	if place.is_empty():
 		return
 	var spot := [snappedf(point.x, GRID), snappedf(point.y, GRID)]
 	if tool == "select":
-		var hit := _pick(point)
+		var hit := ray_hit if ray_hit != "" else _pick(point)
 		if hit == "":
 			_select("place", place_id)
 		else:
@@ -385,6 +395,46 @@ func _click(point: Vector2, keep_tool: bool) -> void:
 	_select_key(key)
 	if not keep_tool:
 		_set_tool("select")
+
+
+## The thing a ray first hits, as an entity key, or "". Tests the ray against
+## each entity's meshes, so clicking the top of a tall thing picks it rather
+## than whatever is on the ground behind it.
+func _pick_ray(from: Vector3, direction: Vector3) -> String:
+	var best := ""
+	var best_distance := INF
+	for key in place_node.get_meta("entities"):
+		var node: Node3D = place_node.get_meta("entities")[key]
+		var bounds = _world_bounds(node)
+		if bounds == null:
+			continue
+		var at = bounds.intersects_ray(from, direction)
+		if at == null:
+			# The ray starts inside the box.
+			if not bounds.has_point(from):
+				continue
+			at = from
+		var distance := from.distance_to(at)
+		if distance < best_distance:
+			best = key
+			best_distance = distance
+	return best
+
+
+## The world-space box around a node's meshes, or null if it has none. Leaves
+## out the selection ring.
+func _world_bounds(node: Node3D) -> Variant:
+	var bounds = null
+	var stack: Array[Node] = [node]
+	while not stack.is_empty():
+		var current: Node = stack.pop_back()
+		if current == _ring:
+			continue
+		if current is MeshInstance3D and current.is_visible_in_tree() and current.mesh:
+			var box: AABB = current.global_transform * current.get_aabb()
+			bounds = box if bounds == null else bounds.merge(box)
+		stack.append_array(current.get_children())
+	return bounds
 
 
 ## The thing under a ground point, as an entity key, or "".
