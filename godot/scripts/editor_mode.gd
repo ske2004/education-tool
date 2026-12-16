@@ -19,6 +19,8 @@ const DRAFT_EVERY := 1.0
 const HISTORY := 100
 ## Edits to the same field closer together than this (in ms) undo as one step.
 const BURST_MS := 1000
+## The dropdown value that asks for a new step.
+const NEW_STEP := "+new"
 
 var story: Dictionary
 var path := ""
@@ -1028,8 +1030,8 @@ func _line_panel(character: Dictionary, index: int) -> Control:
 		var when := GridContainer.new()
 		when.columns = 2
 		box.add_child(when)
-		_grid_row(when, "Only if they have", _option(_fact_options(), line["requires"], _setter(line, "requires", false, true)))
-		_grid_row(when, "Not if they have", _option(_fact_options(), line["unless"], _setter(line, "unless", false, true)))
+		_grid_row(when, "Only if they have", _step_field(line, "requires", _fact_options(line["requires"])))
+		_grid_row(when, "Not if they have", _step_field(line, "unless", _fact_options(line["unless"])))
 	box.add_child(_text_edit(line["text"], _setter(line, "text")))
 
 	var choices: Array = line["choices"]
@@ -1065,11 +1067,11 @@ func _choice_panel(lines: Array, choices: Array, index: int) -> Control:
 
 	var details := GridContainer.new()
 	details.columns = 2
-	_grid_row(details, "Only if they have", _option(_fact_options(), choice["requires"], _setter(choice, "requires", false, true)))
-	_grid_row(details, "Not if they have", _option(_fact_options(), choice["unless"], _setter(choice, "unless", false, true)))
+	_grid_row(details, "Only if they have", _step_field(choice, "requires", _fact_options(choice["requires"])))
+	_grid_row(details, "Not if they have", _step_field(choice, "unless", _fact_options(choice["unless"])))
 	_grid_row(details, "Gives", _option(_item_options(), choice["gives"], _setter(choice, "gives", false, true)))
 	_grid_row(details, "Takes", _option(_item_options(), choice["takes"], _setter(choice, "takes", false, true)))
-	_grid_row(details, "Sets the fact", _line_edit(choice["sets"], _setter(choice, "sets", false, true), "e.g. met_mayor"))
+	_grid_row(details, "Completes step", _step_field(choice, "sets", _step_options(choice["sets"])))
 	_grid_row(details, "Ends the story", _line_edit(choice["ending"], _setter(choice, "ending", false, true), "Ending text"))
 	var used := false
 	for key in StoryData.CHOICE_FIELDS:
@@ -1108,11 +1110,84 @@ func _item_options() -> Array:
 	return out
 
 
-func _fact_options() -> Array:
+## What a condition can name: items, then steps, by name.
+func _fact_options(current: String) -> Array:
 	var out := _item_options()
-	for flag in StoryData.flags(story):
-		out.append([flag, "the fact \"%s\"" % flag])
-	return out
+	for step in story["steps"]:
+		out.append([step["id"], "step: %s" % step["name"]])
+	return _with_unknown(out, current)
+
+
+## What a choice can complete: steps, by name.
+func _step_options(current: String) -> Array:
+	var out := [["", "(nothing)"]]
+	for step in story["steps"]:
+		out.append([step["id"], step["name"]])
+	return _with_unknown(out, current)
+
+
+## Adds "+ New step…", and keeps a value that matches nothing visible so it
+## isn't silently lost.
+func _with_unknown(options: Array, current: String) -> Array:
+	if current != "" and not options.any(func(o): return o[0] == current):
+		options.append([current, "(unknown: %s)" % current])
+	options.append([NEW_STEP, "+ New step…"])
+	return options
+
+
+## Adds a step named `name` and returns its ID. With `entry` and `key`, also
+## points that field at the new step, as one undo step.
+func _new_step(name: String, entry := {}, key := "") -> String:
+	var id := StoryData.new_fact_id(story, name)
+	story["steps"].append({"id": id, "name": name})
+	if key != "":
+		entry[key] = id
+	_changed(false, true, true)
+	return id
+
+
+## A dropdown for a field naming a step (or item), with a link to the step.
+func _step_field(entry: Dictionary, key: String, options: Array) -> Control:
+	var row := HBoxContainer.new()
+	var option := _option(options, entry[key], func(value):
+		if value == NEW_STEP:
+			_ask_name("Name the new step, e.g. \"Learns about the water cycle\":", func(name):
+				_new_step(name, entry, key))
+			_inspector_pending = true
+		else:
+			entry[key] = value
+			_changed(false, true, false, [entry, key])
+	)
+	option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(option)
+	if StoryData.step_name(story, entry[key]) != "":
+		row.add_child(_small_button("→", func(): _select("steps", entry[key])))
+	return row
+
+
+## Asks for a name and calls `then` with it, unless it's left blank.
+func _ask_name(text: String, then: Callable) -> void:
+	var dialog := ConfirmationDialog.new()
+	dialog.title = "New step"
+	var box := VBoxContainer.new()
+	var note := Label.new()
+	note.text = text
+	box.add_child(note)
+	var field := LineEdit.new()
+	box.add_child(field)
+	dialog.add_child(box)
+	var done := func():
+		if field.text.strip_edges() != "":
+			then.call(field.text.strip_edges())
+		dialog.queue_free()
+	dialog.confirmed.connect(done)
+	field.text_submitted.connect(func(_t):
+		dialog.hide()
+		done.call())
+	dialog.canceled.connect(dialog.queue_free)
+	add_child(dialog)
+	dialog.popup_centered(Vector2i(420, 0))
+	field.grab_focus()
 
 
 # Widgets ---------------------------------------------------------------------

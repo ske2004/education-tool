@@ -66,6 +66,8 @@ func _run() -> void:
 	await test_editor_places_moves_and_deletes()
 	current = "test_editor_undo_and_redo"
 	await test_editor_undo_and_redo()
+	current = "test_editor_step_dropdowns"
+	await test_editor_step_dropdowns()
 	print("%d checks, %d failed" % [checks, failures])
 	quit(1 if failures > 0 else 0)
 
@@ -563,6 +565,28 @@ func test_editor_places_moves_and_deletes() -> void:
 	await _frames(1)
 	check(editor.place_id == "library", "selecting an item shows its place")
 	check(editor.dirty, "edits mark the story unsaved")
+	editor.queue_free()
+	await _frames(1)
+
+
+func test_editor_step_dropdowns() -> void:
+	var editor = StoryEditor.new()
+	root.add_child(editor)
+	editor.load_story(sample(), SAMPLE)
+	await _frames(2)
+	var labels: Array = editor._fact_options("").map(func(o): return o[1])
+	check(labels.has("step: Learned cycle"), "conditions list steps by name")
+	check(labels.has("Cloud notebook"), "and items by name")
+	check(not labels.any(func(l): return "the fact" in l), "no raw fact names")
+	var odd: Array = editor._step_options("ghost").map(func(o): return o[1])
+	check(odd.has("(unknown: ghost)"), "an unknown value still shows")
+	var choice: Dictionary = StoryData.find(editor.story, "characters", "mayor")["lines"][0]["choices"][0]
+	var id: String = editor._new_step("Finds the key", choice, "sets")
+	check(editor.story["steps"][-1] == {"id": id, "name": "Finds the key"}, "+ New step adds a named step")
+	check(choice["sets"] == id, "and links it where it was made")
+	editor.undo()
+	check(StoryData.find(editor.story, "steps", id).is_empty(), "adding a step undoes in one go")
+	check(StoryData.find(editor.story, "characters", "mayor")["lines"][0]["choices"][0]["sets"] == "quest", "including the link")
 	editor.queue_free()
 	await _frames(1)
 
