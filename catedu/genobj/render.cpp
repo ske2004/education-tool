@@ -11,16 +11,18 @@ static Matrix4 box_to_matrix(Box3 box)
     return Matrix4::translate((min + max) * 0.5f) * Matrix4::scale_v(max - min);
 }
 
+Vector3 sun_light_direction(float time_of_day)
+{
+    float angle = (time_of_day - 6.0f) / 12.0f * 3.14159265f;
+    return {-cosf(angle), -fabsf(sinf(angle)), 0.5f};
+}
+
 static void apply_lighting(Params &params, float time_of_day)
 {
     float t = time_of_day / 24.0f;
     float angle = t * 3.14159265f * 2.0f;
     
-    float sun_x = cosf(angle);
-    float sun_y = -sinf(angle);
-    float sun_z = 0.5f;
-    
-    params.light_dir = {-sun_x, -sun_y, sun_z};
+    params.light_dir = sun_light_direction(time_of_day);
     
     float day_intensity = sinf(angle - 3.14159265f / 2.0f) * 0.5f + 0.5f;
     
