@@ -1209,3 +1209,61 @@ TEST(Physics, detect_collisions_reports_overlaps_closest_first)
     manifolds.manifolds.deinit();
     physics.bodies.deinit();
 }
+
+// Helper: hold a key in a playtest of an empty world for a number of frames
+static Playtest run_playtest(int key, int frames, double fps)
+{
+    World world = World::create();
+    world.first->place_object({Object::Type::player, 0, 0, 0});
+    Playtest playtest = Playtest::create(world);
+    playtest.current = nullptr;
+
+    GuiTransition transition = GuiTransition::create();
+    Input input = {};
+    input.k[key].held = true;
+    input.k[key].pressed = true;
+    for (int i = 0; i < frames; i++)
+    {
+        int steps = playtest.advance_clock(1.0 / fps);
+        playtest.simulate(input, transition, steps);
+        input.k[key].pressed = false;
+    }
+    return playtest;
+}
+
+TEST(Playtest, SpeedDoesNotDependOnFrameRate)
+{
+    for (int fps : {30, 60, 75, 120, 144, 240})
+    {
+        Playtest playtest = run_playtest(SAPP_KEYCODE_D, fps * 2, fps);
+        float x = playtest.physics.bodies.get_assert(playtest.player).area.pos.x;
+
+        // 120 steps of 0.2 tiles, give or take one step of rounding
+        CHECK(fabsf(x - 24.0f) < 0.21f);
+        CHECK(fabsf(playtest.world.time_of_day - 12.4f) < 0.005f);
+        playtest.destroy();
+    }
+}
+
+TEST(Playtest, JumpIsNotLostInFramesWithoutSteps)
+{
+    // At 240 FPS the first frame, where the key is pressed, has no step.
+    Playtest playtest = run_playtest(SAPP_KEYCODE_SPACE, 1, 240);
+    CHECK(playtest.jump_pending);
+    CHECK(playtest.player_vz == 0.0f);
+    playtest.destroy();
+
+    playtest = run_playtest(SAPP_KEYCODE_SPACE, 4, 240);
+    CHECK(!playtest.jump_pending);
+    CHECK(playtest.player_vz > 0.0f);
+    playtest.destroy();
+}
+
+TEST(Playtest, LongStallIsNotCaughtUp)
+{
+    Playtest playtest = run_playtest(SAPP_KEYCODE_D, 1, 0.1);
+    float x = playtest.physics.bodies.get_assert(playtest.player).area.pos.x;
+    CHECK(x > 0.0f);
+    CHECK(x < 1.3f);
+    playtest.destroy();
+}
