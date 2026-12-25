@@ -7,6 +7,12 @@
 #endif
 
 #ifdef _MSC_VER
+// Tau can't print size_t, which is this type in 64-bit builds.
+static void TAU_OVERLOAD_PRINTER(const unsigned long long i)
+{
+    tauPrintf("%llu", i);
+}
+
 // Tau's version uses a compound literal, which MSVC doesn't allow in C++.
 #undef __TAUCHECKREQUIRE__
 #define __TAUCHECKREQUIRE__(cond, failOrAbort, macroName, ...)                 \
