@@ -4,6 +4,7 @@
 #include "catedu/gui/editor/edit_building.hpp"
 #include "catedu/gui/editor/edit_delete.hpp"
 #include "catedu/gui/editor/edit_line.hpp"
+#include "catedu/gui/editor/edit_select.hpp"
 #include "catedu/gui/editor/script_editor.hpp"
 #include "catedu/gui/transition/transition.hpp"
 #include "catedu/rendering/3d/camera.hpp"
@@ -24,6 +25,7 @@ struct SubEditor
 {
     enum class Type
     {
+        select,
         deleter,
         building,
         road,
@@ -40,6 +42,7 @@ struct SubEditor
         castle
     } type;
 
+    EditSelect edit_select;
     EditDelete edit_delete;
     EditBasic edit_basic;
     EditBuilding edit_building;
