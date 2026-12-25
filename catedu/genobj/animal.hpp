@@ -1,4 +1,4 @@
 #pragma once
-#include "catedu/genobj/generator.hpp"
+#include "character.hpp"
 
-GeneratedObject genmesh_generate_animal();
+GeneratedObject genmesh_generate_animal(CharacterPose pose = {});

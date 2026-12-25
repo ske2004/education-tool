@@ -26,3 +26,10 @@ void GeneratedObject::push_window_box(Box3 box)
 
     push(component);
 }
+
+void GeneratedObject::swing_last(Vector3 pivot, float angle)
+{
+    assert(num_components > 0);
+    components[num_components - 1].pivot = pivot;
+    components[num_components - 1].swing = angle;
+}

@@ -1,4 +1,5 @@
 #include "catedu/genobj/building.hpp"
+#include "catedu/genobj/npc.hpp"
 #include "catedu/gui/editor/edit_basic.hpp"
 #include "catedu/gui/editor/edit_building.hpp"
 #include "catedu/gui/editor/edit_delete.hpp"
@@ -1425,5 +1426,96 @@ TEST(Playtest, GlobeLandsOnThePickedContinent)
     playtest.spin_globe();
     CHECK(view.continent != last);
 
+    playtest.destroy();
+}
+
+TEST(Characters, FeetStayOnTheGround)
+{
+    for (float swing : {-0.7f, -0.2f, 0.0f, 0.3f, 0.78f})
+    {
+        GeneratedObject person = genmesh_generate_npc({swing, 0});
+        float lowest = 100;
+        int swinging = 0;
+        for (size_t i = 0; i < person.num_components; i++)
+        {
+            const GeneratedObjectComponent &part = person.components[i];
+            swinging += part.swing != 0;
+            Matrix4 turn = Matrix4::translate(part.pivot) *
+                           Matrix4::rotate_x(part.swing) *
+                           Matrix4::translate(part.pivot * -1.0f);
+            for (float y : {part.box.min.y, part.box.max.y})
+            {
+                for (float z : {part.box.min.z, part.box.max.z})
+                {
+                    lowest = fminf(lowest, (turn * Vector3{0, y, z}).y);
+                }
+            }
+        }
+        CHECK(fabsf(lowest) < 0.001f);
+        CHECK_EQ(swinging, swing == 0 ? 0 : 4);
+    }
+}
+
+TEST(Characters, TurnTheShortWayAround)
+{
+    CharacterMotion motion = {};
+    motion.facing = 170;
+    motion.heading = -170;
+    motion.advance();
+    CHECK(motion.facing > 170.0f);
+    for (int i = 0; i < 60; i++)
+    {
+        motion.advance();
+    }
+    CHECK(fabsf(motion.facing + 170.0f) < 0.1f);
+
+    // The front of the model, +Z, ends up in the direction it walks.
+    motion.facing = 90;
+    CHECK((character_matrix(motion) * Vector3{0, 0, 1}).x > 0.999f);
+}
+
+TEST(Playtest, PlayerWalksAndThenStandsStill)
+{
+    Playtest playtest = run_playtest(SAPP_KEYCODE_D, 60, 60);
+    Object *player = nullptr;
+    for (auto &obj : iter(playtest.world.current->objects))
+    {
+        player = &obj;
+    }
+    REQUIRE_TRUE(player != nullptr);
+    CHECK(fabsf(player->motion.facing - 90.0f) < 1.0f);
+    CHECK(player->motion.walk > 0.95f);
+
+    Input input = {};
+    GuiTransition transition = GuiTransition::create();
+    playtest.simulate(input, transition, 60);
+    CHECK(fabsf(player->motion.facing - 90.0f) < 1.0f);
+    CHECK(player->motion.walk < 0.01f);
+    playtest.destroy();
+}
+
+TEST(Playtest, PeopleFaceEachOtherToTalk)
+{
+    World world = World::create();
+    world.first->place_object({Object::Type::player, 0, 0, 0});
+    world.first->place_object({Object::Type::npc, 0, 3, 0});
+    Playtest playtest = Playtest::create(world);
+    playtest.current = nullptr;
+
+    Input input = {};
+    GuiTransition transition = GuiTransition::create();
+    input.k[SAPP_KEYCODE_E].pressed = true;
+    playtest.simulate(input, transition, 1);
+    REQUIRE_TRUE(playtest.current != nullptr);
+    for (int i = 0; i < 60; i++)
+    {
+        playtest.animate_characters();
+    }
+
+    for (auto &obj : iter(playtest.world.current->objects))
+    {
+        float expected = obj.type == Object::Type::player ? 90.0f : -90.0f;
+        CHECK(fabsf(obj.motion.facing - expected) < 12.0f);
+    }
     playtest.destroy();
 }

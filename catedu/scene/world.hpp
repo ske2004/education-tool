@@ -1,5 +1,6 @@
 #pragma once
 #include "catedu/core/alloc/free_list.hpp"
+#include "catedu/genobj/character.hpp"
 #include "catedu/scene/space.hpp"
 #include "catedu/scene/inventory.hpp"
 #include "script.hpp"
@@ -31,6 +32,8 @@ struct Object
     char id[32];
     // How far a globe is turned, in degrees. It isn't saved.
     float spin;
+    // How a character is moving. It isn't saved.
+    CharacterMotion motion;
 };
 
 // The object type's name in exported files.

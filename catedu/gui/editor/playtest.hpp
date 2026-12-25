@@ -77,6 +77,9 @@ struct Playtest
     void simulate(Input &input, GuiTransition &transition, int steps);
     void step(Input &input, GuiTransition &transition);
 
+    // Moves the bodies of the characters by one step.
+    void animate_characters();
+
     // The closest object the player can use with E, or null.
     Object *find_interactable();
 

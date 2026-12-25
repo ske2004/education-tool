@@ -13,6 +13,9 @@ struct GeneratedObjectComponent
     Color color;
     bool shaded;
     bool window;
+    // The box is turned around the X axis through `pivot`, in radians.
+    float swing;
+    Vector3 pivot;
 };
 
 struct GeneratedObject
@@ -23,4 +26,6 @@ struct GeneratedObject
     void push(GeneratedObjectComponent);
     void push_colored_box(Box3 box, Color color, bool shaded = false);
     void push_window_box(Box3 box);
+    // Swings the last box forward, to +Z when it hangs down from the pivot.
+    void swing_last(Vector3 pivot, float angle);
 };

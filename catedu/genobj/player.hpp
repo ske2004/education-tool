@@ -1,4 +1,4 @@
 #pragma once
-#include "generator.hpp"
+#include "character.hpp"
 
-GeneratedObject genmesh_generate_player();
+GeneratedObject genmesh_generate_player(CharacterPose pose = {});

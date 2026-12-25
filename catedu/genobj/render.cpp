@@ -95,8 +95,15 @@ void genobj_emit_object(GenSink sink, const GenResources &resources,
     {
         const GeneratedObjectComponent &component = object.components[i];
 
-        GenDraw draw = {&resources.box, "cube",
-                        matrix * box_to_matrix(component.box),
+        Matrix4 box = box_to_matrix(component.box);
+        if (component.swing != 0)
+        {
+            box = Matrix4::translate(component.pivot) *
+                  Matrix4::rotate_x(component.swing) *
+                  Matrix4::translate(component.pivot * -1.0f) * box;
+        }
+
+        GenDraw draw = {&resources.box, "cube", matrix * box,
                         component.color.to_vector4()};
         if (component.window)
         {

@@ -55,6 +55,10 @@ PhysicsWorld create_bodies(Place *parent, Place &place, TableId &player, Table<P
     player = NULL_ID;
     for (auto &obj : iter(place.objects))
     {
+        // Everyone starts out facing the camera.
+        obj.motion = {};
+        obj.motion.heading = obj.motion.facing = place.interior ? 0 : 180.0f;
+
         switch (obj.type)
         {
         case Object::Type::wall: {
@@ -257,6 +261,15 @@ void Playtest::step(Input &input, GuiTransition &transition)
     {
         movement *= 0.6f;
     }
+    Object *player_object = nullptr;
+    for (auto &obj : iter(world.current->objects))
+    {
+        if (obj.type == Object::Type::player)
+        {
+            player_object = &obj;
+            obj.motion.moved = movement;
+        }
+    }
     player.area.pos.x += movement.x;
     player.area.pos.y += movement.y;
 
@@ -369,6 +382,7 @@ void Playtest::step(Input &input, GuiTransition &transition)
                 npc.path_index++;
             } else {
                 Vector2 move = vector2_normalize(diff) * 0.05f;
+                npc.obj->motion.moved = move;
                 b.area.pos.x += move.x;
                 b.area.pos.y += move.y;
             }
@@ -409,6 +423,17 @@ void Playtest::step(Input &input, GuiTransition &transition)
             } else if (closest_interactable->type == Object::Type::prop) {
                 look_at_globe(closest_interactable);
             } else if (closest_interactable->type == Object::Type::npc) {
+                Vector2 to_npc = Vector2{closest_interactable->x,
+                                         closest_interactable->y} -
+                                 player.area.pos;
+                closest_interactable->motion.moved = {0, 0};
+                closest_interactable->motion.face(-to_npc);
+                if (player_object)
+                {
+                    player_object->motion.moved = {0, 0};
+                    player_object->motion.face(to_npc);
+                }
+
                 this->interaction_node = {};
                 this->interaction_node.type = ScriptNode::Type::say;
                 
@@ -466,6 +491,20 @@ void Playtest::step(Input &input, GuiTransition &transition)
         PhysicsBody &b = physics.bodies.get_assert(npc.body);
         npc.obj->x = b.area.pos.x;
         npc.obj->y = b.area.pos.y;
+    }
+
+    animate_characters();
+}
+
+void Playtest::animate_characters()
+{
+    for (auto &obj : iter(world.current->objects))
+    {
+        if (obj.type == Object::Type::player ||
+            obj.type == Object::Type::npc || obj.type == Object::Type::animal)
+        {
+            obj.motion.advance();
+        }
     }
 }
 
@@ -680,6 +719,15 @@ void Playtest::update(UiPass &user, Input &input, EditorCamera &camera,
                       GuiTransition &transition)
 {
     int steps = advance_clock(sapp_frame_duration());
+
+    if (this->current || this->closeup.globe)
+    {
+        // The world waits, but characters come to a stop and face each other.
+        for (int i = 0; i < steps; i++)
+        {
+            animate_characters();
+        }
+    }
 
     // HUD overlay (time clock, location, controls, context hint, and inventory)
     {

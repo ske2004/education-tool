@@ -99,6 +99,7 @@ void emit_place_object(GenSink sink, const GenResources &resources,
     }
 
     GeneratedObject mesh = {};
+    CharacterPose pose = CharacterPose::create(object.motion, object.z);
 
     switch (object.type)
     {
@@ -109,7 +110,8 @@ void emit_place_object(GenSink sink, const GenResources &resources,
         mesh = genmesh_generate_building(object.floors);
         break;
     case Object::Type::player:
-        mesh = genmesh_generate_player();
+        mesh = genmesh_generate_player(pose);
+        matrix *= character_matrix(object.motion);
         break;
     case Object::Type::wall:
         mesh = genmesh_generate_wall();
@@ -118,13 +120,15 @@ void emit_place_object(GenSink sink, const GenResources &resources,
         mesh = genmesh_generate_tree();
         break;
     case Object::Type::npc:
-        mesh = genmesh_generate_npc();
+        mesh = genmesh_generate_npc(pose);
+        matrix *= character_matrix(object.motion);
         break;
     case Object::Type::item:
         mesh = genmesh_generate_item();
         break;
     case Object::Type::animal:
-        mesh = genmesh_generate_animal();
+        mesh = genmesh_generate_animal(pose);
+        matrix *= character_matrix(object.motion);
         break;
     case Object::Type::water:
         mesh = genmesh_generate_water();
