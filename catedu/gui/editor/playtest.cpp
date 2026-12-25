@@ -1,6 +1,8 @@
 #include "playtest.hpp"
 #include "catedu/core/storage/table.hpp"
+#include "catedu/genobj/balance.hpp"
 #include "catedu/genobj/chalk.hpp"
+#include "catedu/genobj/molecules.hpp"
 #include "catedu/genobj/prop.hpp"
 #include "catedu/gui/transition/transition.hpp"
 #include "catedu/scene/navigation.hpp"
@@ -8,6 +10,7 @@
 #include "catedu/sys/input.hpp"
 #include "catedu/ui/widgets.hpp"
 #include "catedu/ui/rendering/make_brush.hpp"
+#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -471,8 +474,10 @@ void Playtest::step(Input &input, GuiTransition &transition)
             } else if (closest_interactable->type == Object::Type::prop) {
                 if (strcmp(closest_interactable->id, "blackboard") == 0)
                     look_at_board(closest_interactable);
-                else
+                else if (strcmp(closest_interactable->id, "globe") == 0)
                     look_at_globe(closest_interactable);
+                else
+                    look_at_puzzle(closest_interactable);
             } else if (closest_interactable->type == Object::Type::npc) {
                 Vector2 to_npc = Vector2{closest_interactable->x,
                                          closest_interactable->y} -
@@ -504,7 +509,7 @@ void Playtest::step(Input &input, GuiTransition &transition)
                                  "Librarian: Our town sundial was calibrated in 1892 using solar noon!");
                     } else if (strcmp(id, "Teacher") == 0) {
                         snprintf(this->interaction_node.say, sizeof(this->interaction_node.say),
-                                 "Teacher: The globe leans because Earth's axis is tilted. That tilt gives us seasons! Give it a spin, or try a math lesson at the blackboard.");
+                                 "Teacher: The globe leans because Earth's axis is tilted. That tilt gives us seasons! Give it a spin, then try the blackboard, the balance and the molecule board.");
                     } else {
                         snprintf(this->interaction_node.say, sizeof(this->interaction_node.say),
                                  "%s: Hello traveler! Explore the buildings to learn more.", id);
@@ -590,6 +595,25 @@ bool Playtest::can_stand(Vector2i point)
     return blocked.count({point.x, point.y}) == 0;
 }
 
+// What the player can do with a prop, or null when that's nothing
+static const char *prop_hint(const char *id)
+{
+    static const char *const HINTS[][2] = {
+        {"globe", "Spin the globe"},
+        {"blackboard", "Start a math lesson"},
+        {"balance", "Solve balance puzzles"},
+        {"molecules", "Build molecules"},
+    };
+    for (auto &hint : HINTS)
+    {
+        if (strcmp(hint[0], id) == 0)
+        {
+            return hint[1];
+        }
+    }
+    return nullptr;
+}
+
 Object *Playtest::find_interactable()
 {
     Vector2 pos = rect_center(physics.bodies.get_assert(this->player).area);
@@ -600,9 +624,7 @@ Object *Playtest::find_interactable()
     {
         if (obj.type == Object::Type::building ||
             obj.type == Object::Type::tree || obj.type == Object::Type::npc ||
-            (obj.type == Object::Type::prop &&
-             (strcmp(obj.id, "globe") == 0 ||
-              strcmp(obj.id, "blackboard") == 0)))
+            (obj.type == Object::Type::prop && prop_hint(obj.id)))
         {
             float dist = vector2_length({obj.x - pos.x, obj.y - pos.y});
             if (dist < min_dist)
@@ -618,7 +640,9 @@ Object *Playtest::find_interactable()
 
 Object *Playtest::closeup_object() const
 {
-    return closeup.globe ? closeup.globe : board_closeup.board;
+    return closeup.globe         ? closeup.globe
+           : board_closeup.board ? board_closeup.board
+                                 : puzzle_closeup.object;
 }
 
 // Whether a key for walking was just pressed
@@ -641,14 +665,22 @@ void Playtest::look_at_board(Object *board)
     this->board_closeup = {board, MathLesson::create(std::random_device{}())};
 }
 
-bool Playtest::write_on_board(GeneratedObject &writing) const
+bool Playtest::closeup_parts(GeneratedObject &parts) const
 {
+    if (puzzle_closeup.object)
+    {
+        parts = puzzle_closeup.at_balance()
+                    ? genmesh_generate_balance(puzzle_closeup.balance)
+                    : genmesh_generate_molecules(puzzle_closeup.molecules);
+        return true;
+    }
+
     if (!board_closeup.board ||
         board_closeup.lesson.stage == MathLesson::Stage::picking)
     {
         return false;
     }
-    writing = genmesh_generate_lesson(board_closeup.lesson);
+    parts = genmesh_generate_lesson(board_closeup.lesson);
     return true;
 }
 
@@ -703,6 +735,18 @@ static void describe_lesson(const MathLesson &lesson, char *text, size_t size)
     }
 }
 
+// Moves the camera to the front of an object that's about as tall as a
+// blackboard. It looks below the middle, to leave room for the window.
+static void look_at_front(EditorCamera &camera, const Object &object,
+                          bool interior)
+{
+    float yaw = interior ? 180.0f : 0;
+    Vector3 eye = Vector3{object.x, object.z + 0.67f, object.y} +
+                  Matrix4::rotate_y(-yaw * MATH_DEG_TO_RAD) *
+                      Vector3{0, 0, -1.5f};
+    camera.focus(eye, yaw, 0);
+}
+
 // A button that's big enough to be easy to hit when it only has a digit
 static bool answer_button(UiPass &user, const char *text, bool wrong)
 {
@@ -724,14 +768,9 @@ void Playtest::show_board(UiPass &user, Input &input, EditorCamera &camera)
     static const char *const KIND_NAMES[SUM_KIND_COUNT] = {
         "Adding", "Taking away", "Times tables"};
     MathLesson &lesson = this->board_closeup.lesson;
-    Object &board = *this->board_closeup.board;
 
-    float yaw = world.current->interior ? 180.0f : 0;
-    // Looks below the middle of the board, to leave room for the window.
-    Vector3 eye = Vector3{board.x, board.z + 0.67f, board.y} +
-                  Matrix4::rotate_y(-yaw * MATH_DEG_TO_RAD) *
-                      Vector3{0, 0, -1.5f};
-    camera.focus(eye, yaw, 0);
+    look_at_front(camera, *this->board_closeup.board,
+                  world.current->interior);
 
     bool answering = lesson.stage == MathLesson::Stage::example ||
                      lesson.stage == MathLesson::Stage::question;
@@ -817,6 +856,265 @@ void Playtest::show_board(UiPass &user, Input &input, EditorCamera &camera)
     if (leave)
     {
         this->board_closeup = {};
+    }
+}
+
+bool PuzzleCloseup::at_balance() const
+{
+    return strcmp(object->id, "balance") == 0;
+}
+
+void Playtest::look_at_puzzle(Object *object)
+{
+    this->puzzle_closeup = {object,
+                            BalancePuzzle::create(std::random_device{}()),
+                            MoleculePuzzle::create()};
+}
+
+void Playtest::advance_puzzle(int steps)
+{
+    for (int i = 0; i < steps; i++)
+    {
+        this->puzzle_closeup.balance.advance(1.0f / STEPS_PER_SECOND);
+        this->puzzle_closeup.molecules.advance(1.0f / STEPS_PER_SECOND);
+    }
+}
+
+// The window of a puzzle, with a text and up to two rows of buttons
+template <class First, class Second>
+static void puzzle_window(UiPass &user, const char *title, const char *text,
+                          First &&first_row, Second &&second_row)
+{
+    const Vector2 size = {560, 160};
+    WindowInfo info = {title, bottom_window_rect(user, size), true};
+    window(user, info, [&] {
+        AutoLayoutElement column = {};
+        column.width.type = AutoLayoutDimension::autom;
+        column.height.type = AutoLayoutDimension::autom;
+        column.layout.type = AutoLayout::column;
+        AutoLayoutElement row = column;
+        row.layout.type = AutoLayout::row;
+
+        user.begin_generic(column, {}, {});
+        label_wrapped(user, text, size.x - 20, {1.5, 1.5});
+        user.begin_generic(row, {}, {});
+        first_row();
+        user.end_generic();
+        user.begin_generic(row, {}, {});
+        second_row();
+        user.end_generic();
+        user.end_generic();
+    });
+}
+
+static const Vector4 GREEN_BUTTON = {0.8, 1.0, 0.8, 1.0};
+
+static void describe_balance(const BalancePuzzle &puzzle, char *text,
+                             size_t size)
+{
+    if (puzzle.stage == BalancePuzzle::Stage::example)
+        snprintf(text, size,
+                 "A weight pulls harder the further it hangs from the middle. "
+                 "%d kg on hook %d pulls as much as %d kg on hook %d.",
+                 puzzle.left[0].mass, puzzle.left[0].distance,
+                 puzzle.right.mass, puzzle.right.distance);
+    else if (puzzle.stage == BalancePuzzle::Stage::finished)
+        snprintf(text, size, "%s You balanced them all, and %d of %d on the first try.",
+                 puzzle.first_tries == BALANCE_PUZZLES ? "Perfect!"
+                                                       : "Well done!",
+                 puzzle.first_tries, BALANCE_PUZZLES);
+    else if (puzzle.right.distance == 0)
+        snprintf(text, size,
+                 "Which hook on the right does your %d kg weight go on?",
+                 puzzle.right.mass);
+    else if (!puzzle.settled())
+        snprintf(text, size, "Let's see...");
+    else if (!puzzle.solved())
+        snprintf(text, size, "%s",
+                 puzzle.difference() > 0
+                     ? "Your side pulls too hard. Move the weight closer to the "
+                       "middle."
+                     : "Your side doesn't pull enough. Move the weight further "
+                       "out.");
+    else if (puzzle.left_count == 1)
+        snprintf(text, size, "Balanced! %d x %d is the same as %d x %d.",
+                 puzzle.left[0].mass, puzzle.left[0].distance,
+                 puzzle.right.mass, puzzle.right.distance);
+    else
+        snprintf(text, size,
+                 "Balanced! %d x %d and %d x %d together are the same as "
+                 "%d x %d.",
+                 puzzle.left[0].mass, puzzle.left[0].distance,
+                 puzzle.left[1].mass, puzzle.left[1].distance,
+                 puzzle.right.mass, puzzle.right.distance);
+}
+
+void Playtest::show_balance(UiPass &user, Input &input, EditorCamera &camera)
+{
+    BalancePuzzle &puzzle = this->puzzle_closeup.balance;
+    look_at_front(camera, *this->puzzle_closeup.object,
+                  world.current->interior);
+
+    bool finished = puzzle.stage == BalancePuzzle::Stage::finished;
+    bool leave = input.k[SAPP_KEYCODE_ESCAPE].pressed ||
+                 (finished && walks_away(input));
+    bool next = input.k[SAPP_KEYCODE_E].pressed ||
+                input.k[SAPP_KEYCODE_ENTER].pressed;
+
+    char title[64] = "Balance";
+    if (puzzle.stage == BalancePuzzle::Stage::puzzle)
+        snprintf(title, sizeof(title), "Balance: puzzle %d of %d",
+                 puzzle.number + 1, BALANCE_PUZZLES);
+    char text[256];
+    describe_balance(puzzle, text, sizeof(text));
+
+    bool choosing =
+        puzzle.stage == BalancePuzzle::Stage::puzzle && !puzzle.solved();
+    int picked = 0;
+    auto hooks = [&] {
+        for (int i = 1; choosing && i <= BALANCE_STEPS; i++)
+        {
+            char hook[16];
+            snprintf(hook, sizeof(hook), "%d", i);
+            if (answer_button(user, hook,
+                              i == puzzle.right.distance && puzzle.settled()))
+            {
+                picked = i;
+            }
+        }
+    };
+    puzzle_window(user, title, text, hooks, [&] {
+        if (finished)
+        {
+            if (button(user, "Play again", GREEN_BUTTON) || next)
+            {
+                puzzle = BalancePuzzle::create(std::random_device{}());
+            }
+        }
+        else if (!choosing && puzzle.settled() &&
+                 (button(user,
+                         puzzle.stage == BalancePuzzle::Stage::example
+                             ? "Try it"
+                             : "Next",
+                         GREEN_BUTTON) ||
+                  next))
+        {
+            puzzle.next();
+        }
+        leave |= button(user, "Step back");
+    });
+    if (picked)
+    {
+        puzzle.hang(picked);
+    }
+
+    if (leave)
+    {
+        this->puzzle_closeup = {};
+    }
+}
+
+static void describe_molecules(const MoleculePuzzle &puzzle, char *text,
+                               size_t size)
+{
+    const int PUZZLES = MOLECULE_COUNT - 1;
+    if (puzzle.finished())
+    {
+        snprintf(text, size, "%s You built them all, and %d of %d on the first try.",
+                 puzzle.first_tries == PUZZLES ? "Perfect!" : "Well done!",
+                 puzzle.first_tries, PUZZLES);
+        return;
+    }
+
+    const Molecule &molecule = MOLECULES[puzzle.number];
+    char kind[32];
+    snprintf(kind, sizeof(kind), "%s", ATOM_NAMES[(int)puzzle.mistaken_kind]);
+    kind[0] = (char)tolower(kind[0]);
+    if (puzzle.built)
+        snprintf(text, size, "%s", molecule.fact);
+    else if (puzzle.mistake)
+        snprintf(text, size, "%s %s. %s",
+                 puzzle.mistake > 0 ? "Not quite, there's too much"
+                                    : "Not quite, there isn't enough",
+                 kind, molecule.clue);
+    else
+        snprintf(text, size, "%s", molecule.clue);
+}
+
+void Playtest::show_molecules(UiPass &user, Input &input, EditorCamera &camera)
+{
+    static const Vector4 ATOM_BUTTONS[ATOM_KIND_COUNT] = {
+        {1, 1, 1, 1}, {0.75, 0.75, 0.78, 1}, {0.7, 0.8, 1, 1}, {1, 0.7, 0.7, 1}};
+    MoleculePuzzle &puzzle = this->puzzle_closeup.molecules;
+    look_at_front(camera, *this->puzzle_closeup.object,
+                  world.current->interior);
+
+    bool finished = puzzle.finished();
+    bool leave = input.k[SAPP_KEYCODE_ESCAPE].pressed ||
+                 (finished && walks_away(input));
+    bool next = input.k[SAPP_KEYCODE_E].pressed ||
+                input.k[SAPP_KEYCODE_ENTER].pressed;
+
+    char title[64] = "Molecules";
+    if (!finished && puzzle.number > 0)
+        snprintf(title, sizeof(title), "%s: puzzle %d of %d",
+                 MOLECULES[puzzle.number].name, puzzle.number,
+                 MOLECULE_COUNT - 1);
+    char text[256];
+    describe_molecules(puzzle, text, sizeof(text));
+
+    bool collecting = !finished && !puzzle.built;
+    int picked = -1;
+    auto atoms = [&] {
+        for (int i = 0; collecting && i < ATOM_KIND_COUNT; i++)
+        {
+            char name[32];
+            snprintf(name, sizeof(name), "+ %s", ATOM_NAMES[i]);
+            if (button(user, name, ATOM_BUTTONS[i]))
+            {
+                picked = i;
+            }
+        }
+    };
+    puzzle_window(user, title, text, atoms, [&] {
+        if (finished)
+        {
+            if (button(user, "Play again", GREEN_BUTTON) || next)
+            {
+                puzzle = MoleculePuzzle::create();
+            }
+        }
+        else if (puzzle.built)
+        {
+            if (puzzle.assembled >= 1 &&
+                (button(user, puzzle.number == 0 ? "Try it" : "Next",
+                        GREEN_BUTTON) ||
+                 next))
+            {
+                puzzle.next();
+            }
+        }
+        else
+        {
+            if (button(user, "Build it", GREEN_BUTTON) || next)
+            {
+                puzzle.build();
+            }
+            if (button(user, "Remove last"))
+            {
+                puzzle.take_back();
+            }
+        }
+        leave |= button(user, "Step back");
+    });
+    if (picked >= 0)
+    {
+        puzzle.add((AtomKind)picked);
+    }
+
+    if (leave)
+    {
+        this->puzzle_closeup = {};
     }
 }
 
@@ -1085,10 +1383,8 @@ void Playtest::update(UiPass &user, Input &input, EditorCamera &camera,
                     }
                     else if (closest_interactable->type == Object::Type::prop)
                     {
-                        snprintf(context_hint, sizeof(context_hint), "%s",
-                                 strcmp(closest_interactable->id, "blackboard") == 0
-                                     ? "[E / Enter] Start a math lesson"
-                                     : "[E / Enter] Spin the globe");
+                        snprintf(context_hint, sizeof(context_hint), "[E / Enter] %s",
+                                 prop_hint(closest_interactable->id));
                     }
                 }
             }
@@ -1201,6 +1497,20 @@ void Playtest::update(UiPass &user, Input &input, EditorCamera &camera,
     if (this->board_closeup.board)
     {
         show_board(user, input, camera);
+        return;
+    }
+
+    if (this->puzzle_closeup.object)
+    {
+        advance_puzzle(steps);
+        if (this->puzzle_closeup.at_balance())
+        {
+            show_balance(user, input, camera);
+        }
+        else
+        {
+            show_molecules(user, input, camera);
+        }
         return;
     }
 

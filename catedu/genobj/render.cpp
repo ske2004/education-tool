@@ -98,9 +98,10 @@ void genobj_emit_object(GenSink sink, const GenResources &resources,
         Matrix4 box = component.model ? Matrix4::translate(component.position) *
                                             Matrix4::scale(component.scale)
                                       : box_to_matrix(component.box);
-        if (component.swing != 0)
+        if (component.swing != 0 || component.tilt != 0)
         {
             box = Matrix4::translate(component.pivot) *
+                  Matrix4::rotate_z(-component.tilt) *
                   Matrix4::rotate_x(component.swing) *
                   Matrix4::translate(component.pivot * -1.0f) * box;
         }
@@ -130,12 +131,12 @@ void genobj_emit_object(GenSink sink, const GenResources &resources,
 
 void genobj_emit_prop(GenSink sink, const GenResources &resources,
                       const char *id, Matrix4 matrix, float spin,
-                      bool erased)
+                      bool in_use)
 {
     if (const PropModel *prop = find_prop_model(id))
     {
         for (const char *name : {prop->id, prop->glow_id, prop->ball_id,
-                                 erased ? nullptr : prop->drawing_id})
+                                 in_use ? nullptr : prop->idle_id})
         {
             if (!name)
             {

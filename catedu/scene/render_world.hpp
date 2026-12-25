@@ -16,7 +16,8 @@ void emit_place_object(GenSink sink, const GenResources &resources,
 void emit_place_ground(GenSink sink, const GenResources &resources,
                        const Place &place);
 // Characters around the `closeup` object aren't drawn, because they'd stand in
-// the way of a camera that looks at it from up close.
+// the way of a camera that looks at it from up close. `parts` replace its idle
+// part.
 void render_place(Place &place, Renderer &renderer, ResourceSpec &resources,
                   float time_of_day, const Object *closeup = nullptr,
-                  const GeneratedObject *writing = nullptr);
+                  const GeneratedObject *parts = nullptr);

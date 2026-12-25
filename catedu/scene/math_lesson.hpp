@@ -1,4 +1,5 @@
 #pragma once
+#include "catedu/core/math/random.hpp"
 
 enum class SumKind
 {
@@ -50,7 +51,7 @@ struct MathLesson
     int first_tries;
 
     Sum asked[LESSON_QUESTIONS];
-    unsigned random_state;
+    Random random;
 
     // The seed decides which questions come up.
     static MathLesson create(unsigned seed);
@@ -61,7 +62,6 @@ struct MathLesson
     void pick(int choice);
 
 private:
-    int random(int min, int max);
     Sum make_sum();
     void ask();
 };

@@ -302,9 +302,10 @@ def check(path):
     high = [round(max(p[i] for p in positions), 3) for i in range(3)]
     require(
         abs(low[1]) < 0.001
-        or path.stem.endswith(("_glow", "_ball", "_drawing"))
+        or path.stem.endswith(("_glow", "_ball", "_drawing", "_idle"))
         or path.stem in BODY_PARTS
-        or path.stem in CHALK_SIGNS,
+        or path.stem in CHALK_SIGNS
+        or path.stem in PUZZLE_PARTS,
         f"doesn't rest on the ground: y starts at {low[1]}",
     )
     print(f"{path.stem}: {len(indices) // 3} triangles, from {low} to {high}")
@@ -622,6 +623,82 @@ def microscope(b):
         b.tube((0.12, 0.6, z * 0.6), (0.12, 0.6, z * 1.4), 0.032, "metal")
 
 
+# The balance's beam, relative to where it turns. There's a hook at each step
+# from the middle. Has to match catedu/genobj/balance.cpp.
+BEAM_Y = 1.05
+BEAM_STEP = 0.088
+
+
+def balance(b):
+    b.box((0, 0.03, 0), (0.7, 0.06, 0.36), "wood_dark")
+    b.box((0, 0.54, 0.0), (0.05, 1.02, 0.05), "wood")
+    # A shelf for the weight that isn't hanging yet
+    b.box((0, 0.55, 0), (0.7, 0.03, 0.2), "wood")
+    for side in SIDES:
+        b.tube((0, BEAM_Y, 0.02 * side), (0, BEAM_Y, 0.05 * side), 0.028, "metal")
+
+
+def balance_beam(b, y=0):
+    b.box((0, y, 0), (0.98, 0.07, 0.03), "book_yellow", bevel=0.006)
+    for step in range(-5, 6):
+        if step:
+            x = step * BEAM_STEP
+            b.tube((x, y - 0.03, 0), (x, y - 0.05, 0), 0.007, "metal", sides=6)
+
+
+def balance_weight(b, x=0, y=0, color="tint"):
+    # Hangs from the origin
+    b.tube((x, y, 0), (x, y - 0.05, 0), 0.005, "metal", sides=6)
+    b.tube((x, y - 0.045, 0), (x, y - 0.065, 0), 0.018, "metal", sides=10)
+    b.tube((x, y - 0.065, 0), (x, y - 0.155, 0), 0.036, color, end_radius=0.045, sides=16)
+
+
+def balance_idle(b):
+    # What puzzles replace: a level beam with a weight on each side
+    balance_beam(b, BEAM_Y)
+    for side in SIDES:
+        balance_weight(b, 3 * BEAM_STEP * side, BEAM_Y - 0.05, "book_red")
+
+
+def molecules(b):
+    # A board to put atoms on, with the same size as the blackboard
+    b.box((0, 0.86, 0), (0.88, 0.66, 0.03), "metal_dark", bevel=0)
+    for y in (0.51, 1.21):
+        b.box((0, y, 0), (0.96, 0.05, 0.05), "white")
+    for x in (-0.455, 0.455):
+        b.box((x, 0.67, 0), (0.05, 1.34, 0.05), "white")
+        b.box((x, 0.025, 0), (0.06, 0.05, 0.42), "metal")
+    b.box((0, 0.24, 0), (0.86, 0.04, 0.03), "white", bevel=0)
+
+
+def molecules_idle(b):
+    # What puzzles replace: a big water molecule on both sides
+    for side in SIDES:
+        z = -0.03 * side
+        for x in (-0.22, 0.22):
+            b.tube((0, 0.93, z), (x, 0.76, z), 0.02, "stone_light", sides=8)
+            b.ball((x, 0.76, z), (0.08, 0.08, 0.08), "white", detail=3)
+        b.ball((0, 0.93, z), (0.12, 0.12, 0.12), "book_red", detail=3)
+
+
+def atom(b):
+    b.ball((0, 0, 0), (1, 1, 1), "tint", detail=3)
+
+
+def bond(b):
+    b.tube((-0.5, 0, 0), (0.5, 0, 0), 0.07, "tint", sides=8)
+
+
+# What the engine builds puzzles from, see balance.cpp and molecules.cpp in
+# catedu/genobj.
+PUZZLE_PARTS = {
+    "balance_beam": balance_beam,
+    "balance_weight": balance_weight,
+    "atom": atom,
+    "bond": bond,
+}
+
+
 # The parts of characters, see catedu/genobj/character.cpp. They face +Z, and
 # the origin is the joint they swing around: the hip or the shoulder. For the
 # head and what's on it, it's the bottom of the head. What's on the torso has
@@ -835,6 +912,10 @@ CHALK_STROKES = {
     "minus": [[(-0.04, 0), (0.04, 0)]],
     "times": [[(-0.032, 0.032), (0.032, -0.032)], [(-0.032, -0.032), (0.032, 0.032)]],
     "equals": [[(-0.04, 0.02), (0.04, 0.02)], [(-0.04, -0.02), (0.04, -0.02)]],
+    "h": [[(-0.04, 0.08), (-0.04, -0.08)], [(0.04, 0.08), (0.04, -0.08)], [(-0.04, 0), (0.04, 0)]],
+    "c": [chalk_arc((0.008, 0), (0.05, 0.08), 45, 315, 14)],
+    "n": [[(-0.04, -0.08), (-0.04, 0.08), (0.04, -0.08), (0.04, 0.08)]],
+    "o": [chalk_arc((0, 0), (0.055, 0.08), 0, 360, 16)],
     "question": [chalk_arc((0, 0.042), (0.036, 0.038), 170, -60) + [(0, -0.01), (0, -0.035)],
                  [(0, -0.066), (0, -0.08)]],
 }  # fmt: skip
@@ -890,6 +971,11 @@ MODELS = {
     "globe": globe,
     "globe_ball": globe_ball,
     "microscope": microscope,
+    "balance": balance,
+    "balance_idle": balance_idle,
+    "molecules": molecules,
+    "molecules_idle": molecules_idle,
+    **PUZZLE_PARTS,
     **BODY_PARTS,
     **CHALK_SIGNS,
 }

@@ -20,7 +20,7 @@
 #define CHALK_GREEN 0x9CF29CFF
 #define CHALK_FADED 0x8A9A90FF
 
-static const char *chalk_model(char sign)
+const char *chalk_model(char sign)
 {
     static const char *const DIGITS[] = {
         "chalk_0", "chalk_1", "chalk_2", "chalk_3", "chalk_4",
@@ -37,6 +37,14 @@ static const char *chalk_model(char sign)
         return "chalk_equals";
     case '?':
         return "chalk_question";
+    case 'H':
+        return "chalk_h";
+    case 'C':
+        return "chalk_c";
+    case 'N':
+        return "chalk_n";
+    case 'O':
+        return "chalk_o";
     }
     assert(sign >= '0' && sign <= '9');
     return DIGITS[sign - '0'];

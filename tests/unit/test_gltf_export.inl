@@ -401,6 +401,8 @@ TEST(Props, EveryPropHasAModel)
                    find_model_source(PROP_MODELS[i].glow_id, &path, &submodel));
         CHECK_TRUE(!PROP_MODELS[i].ball_id ||
                    find_model_source(PROP_MODELS[i].ball_id, &path, &submodel));
+        CHECK_TRUE(!PROP_MODELS[i].idle_id ||
+                   find_model_source(PROP_MODELS[i].idle_id, &path, &submodel));
     }
 }
 

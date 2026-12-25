@@ -15,8 +15,9 @@ struct PropModel
     // The area on the ground that people can't walk through, relative to the
     // prop. Empty for props that lie flat.
     Rect footprint;
-    // The model of what's drawn on a blackboard while nobody uses it, or null.
-    const char *drawing_id;
+    // The model of the part that a lesson or a puzzle replaces, or null. It's
+    // what's drawn on a blackboard, for example.
+    const char *idle_id;
 };
 
 extern const PropModel PROP_MODELS[];

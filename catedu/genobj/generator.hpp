@@ -15,6 +15,9 @@ struct GeneratedObjectComponent
     bool window;
     // The box is turned around the X axis through `pivot`, in radians.
     float swing;
+    // Then it's turned around the Z axis through `pivot`, in radians. Its +X
+    // side goes up when it's positive.
+    float tilt;
     Vector3 pivot;
     // Drawn with this model at `position` when set, and not as a box.
     const char *model;
@@ -34,4 +37,6 @@ struct GeneratedObject
                     Color color = Color::hex(0xFFFFFFFF), float scale = 1);
     // Swings the last component forward, to +Z when it hangs down from the pivot.
     void swing_last(Vector3 pivot, float angle);
+    // Raises the +X side of the last component.
+    void tilt_last(Vector3 pivot, float angle);
 };

@@ -80,7 +80,19 @@ const ModelProto model_protos[] = {
     {"chalk_times", "./assets/models/chalk_times.gltf"},
     {"chalk_equals", "./assets/models/chalk_equals.gltf"},
     {"chalk_question", "./assets/models/chalk_question.gltf"},
-    {"chalk_dot", "./assets/models/chalk_dot.gltf"}};
+    {"chalk_dot", "./assets/models/chalk_dot.gltf"},
+    {"balance", "./assets/models/balance.gltf"},
+    {"balance_idle", "./assets/models/balance_idle.gltf"},
+    {"balance_beam", "./assets/models/balance_beam.gltf"},
+    {"balance_weight", "./assets/models/balance_weight.gltf"},
+    {"molecules", "./assets/models/molecules.gltf"},
+    {"molecules_idle", "./assets/models/molecules_idle.gltf"},
+    {"atom", "./assets/models/atom.gltf"},
+    {"bond", "./assets/models/bond.gltf"},
+    {"chalk_h", "./assets/models/chalk_h.gltf"},
+    {"chalk_c", "./assets/models/chalk_c.gltf"},
+    {"chalk_n", "./assets/models/chalk_n.gltf"},
+    {"chalk_o", "./assets/models/chalk_o.gltf"}};
 
 ResourceSpec load_resource_spec()
 {

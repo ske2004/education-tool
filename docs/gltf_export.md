@@ -72,7 +72,8 @@ Programmatic export is available via `export_world_gltf` in
   embedded as PNGs. The glass of lamps is a separate mesh with an emissive
   material, which glows at any time of day. The ball of a globe is a separate
   `globe_ball` node, which can be spun around its local Y axis, and the drawing
-  on a blackboard is a separate `blackboard_drawing` node. Object colors become `baseColorFactor`, converted from sRGB
+  on a blackboard is a separate `blackboard_drawing` node. The beam of a balance
+  and the atoms on a molecule board are `balance_idle` and `molecules_idle`. Object colors become `baseColorFactor`, converted from sRGB
   to linear as glTF requires.
 
 ## Export Options

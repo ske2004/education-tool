@@ -45,3 +45,10 @@ void GeneratedObject::swing_last(Vector3 pivot, float angle)
     components[num_components - 1].pivot = pivot;
     components[num_components - 1].swing = angle;
 }
+
+void GeneratedObject::tilt_last(Vector3 pivot, float angle)
+{
+    assert(num_components > 0);
+    components[num_components - 1].pivot = pivot;
+    components[num_components - 1].tilt = angle;
+}

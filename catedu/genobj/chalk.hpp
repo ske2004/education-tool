@@ -2,8 +2,11 @@
 #include "catedu/scene/math_lesson.hpp"
 #include "generator.hpp"
 
-// How wide a text is when it's written with chalk. It can have digits and the
-// signs + - * = ?, and spaces aren't needed.
+// The model of a sign, which is one of the digits, + - * = ? or the letters of
+// atoms: H C N O.
+const char *chalk_model(char sign);
+
+// How wide a text is when it's written with chalk. Spaces aren't needed.
 float chalk_width(const char *text, float size);
 
 // Writes a text on the side of a blackboard that faces -Z, relative to where the

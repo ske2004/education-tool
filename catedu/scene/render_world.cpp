@@ -164,17 +164,18 @@ void emit_place_ground(GenSink sink, const GenResources &resources,
     }
 }
 
+// Characters are hidden behind the closeup too, where they'd be distracting.
 static bool blocks_closeup(const Object &object, const Object &closeup)
 {
     return (object.type == Object::Type::player ||
             object.type == Object::Type::npc ||
             object.type == Object::Type::animal) &&
-           vector2_length({object.x - closeup.x, object.y - closeup.y}) < 3.0f;
+           vector2_length({object.x - closeup.x, object.y - closeup.y}) < 7.0f;
 }
 
 void render_place(Place &place, Renderer &renderer, ResourceSpec &resources,
                   float time_of_day, const Object *closeup,
-                  const GeneratedObject *writing)
+                  const GeneratedObject *parts)
 {
     GenResources gen_resources = get_genres(resources);
     GenRenderSink render = {&renderer, time_of_day};
@@ -187,14 +188,14 @@ void render_place(Place &place, Renderer &renderer, ResourceSpec &resources,
         {
             continue;
         }
-        if (writing && &object == closeup)
+        if (parts && &object == closeup)
         {
-            // It's written on the side that the camera is on.
+            // They're on the side that the camera is on.
             Matrix4 matrix = place_object_matrix(object);
             genobj_emit_prop(render_closeup.sink(), gen_resources, object.id,
                              matrix, object.spin, true);
             genobj_emit_object(
-                render_closeup.sink(), gen_resources, *writing,
+                render_closeup.sink(), gen_resources, *parts,
                 matrix * Matrix4::rotate_y(place.interior ? MATH_PI : 0));
             continue;
         }

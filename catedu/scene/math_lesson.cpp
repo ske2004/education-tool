@@ -18,17 +18,8 @@ int Sum::answer() const
 MathLesson MathLesson::create(unsigned seed)
 {
     MathLesson lesson = {};
-    // Xorshift never leaves 0.
-    lesson.random_state = seed ? seed : 1;
+    lesson.random = Random::create(seed);
     return lesson;
-}
-
-int MathLesson::random(int min, int max)
-{
-    random_state ^= random_state << 13;
-    random_state ^= random_state >> 17;
-    random_state ^= random_state << 5;
-    return min + (int)(random_state % (unsigned)(max - min + 1));
 }
 
 void MathLesson::start(SumKind kind)
@@ -39,7 +30,7 @@ void MathLesson::start(SumKind kind)
         {SumKind::multiply, 3, 4},
     };
 
-    *this = create(random_state);
+    *this = create(random.state);
     stage = Stage::example;
     sum = EXAMPLES[(int)kind];
     solved = true;
@@ -53,16 +44,16 @@ Sum MathLesson::make_sum()
     switch (sum.kind)
     {
     case SumKind::add:
-        result.a = random(easy ? 1 : 3, easy ? 5 : 10);
-        result.b = random(easy ? 1 : 3, easy ? 5 : 10);
+        result.a = random.range(easy ? 1 : 3, easy ? 5 : 10);
+        result.b = random.range(easy ? 1 : 3, easy ? 5 : 10);
         break;
     case SumKind::subtract:
-        result.a = random(easy ? 3 : 8, easy ? 10 : 20);
-        result.b = random(1, std::min(result.a - 1, 10));
+        result.a = random.range(easy ? 3 : 8, easy ? 10 : 20);
+        result.b = random.range(1, std::min(result.a - 1, 10));
         break;
     case SumKind::multiply:
-        result.a = random(2, easy ? 5 : 10);
-        result.b = random(2, easy ? 5 : 10);
+        result.a = random.range(2, easy ? 5 : 10);
+        result.b = random.range(2, easy ? 5 : 10);
         break;
     }
     return result;
@@ -92,7 +83,7 @@ void MathLesson::ask()
     choices[count++] = answer;
     while (count < LESSON_CHOICES)
     {
-        int mistake = mistakes[random(0, 5)];
+        int mistake = mistakes[random.range(0, 5)];
         if (mistake >= 0 &&
             std::find(choices, choices + count, mistake) == choices + count)
         {

@@ -142,14 +142,15 @@ Dispatcher generate_sample_world()
     place_with_id(school_interior, Object::Type::prop, -4, -11, "bookshelf");
     place_with_id(school_interior, Object::Type::prop, 3, -11, "globe");
     place_with_id(school_interior, Object::Type::prop, 5, -10, "microscope");
-    for (int y : {-7, -4})
+    for (int x : {-4, -2, 2, 4})
     {
-        for (int x : {-4, -2, 2, 4})
-        {
-            place_with_id(school_interior, Object::Type::prop, (float)x,
-                          (float)y, "desk");
-        }
+        place_with_id(school_interior, Object::Type::prop, (float)x, -7,
+                      "desk");
     }
+    // Far enough from everything else to be the closest thing to use when the
+    // player stands in front of them
+    place_with_id(school_interior, Object::Type::prop, -3, -4, "molecules");
+    place_with_id(school_interior, Object::Type::prop, 3, -4, "balance");
     place_with_id(school_interior, Object::Type::prop, -4, -2, "lantern");
     place_with_id(school_interior, Object::Type::prop, 5, -2, "flower_pot");
     place_with_id(school_interior, Object::Type::npc, 1, -9, "Teacher");
@@ -277,7 +278,7 @@ Dispatcher generate_sample_world()
     ScriptNode *school_event = script->create_place_event(school_interior);
     ScriptNode *school_say = script->append_node(ScriptNode::Type::say, school_event);
     strcpy(school_say->say,
-        "Welcome to Greenville School! Spin the globe and find the microscope, then talk to the Teacher to learn why Earth has seasons.");
+        "Welcome to Greenville School! Spin the globe, solve the puzzles and find the microscope, then talk to the Teacher to learn why Earth has seasons.");
 
     disp.dirty = true;
     return disp;

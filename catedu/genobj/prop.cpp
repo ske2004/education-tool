@@ -27,6 +27,10 @@ const PropModel PROP_MODELS[] = {
     {"blackboard", 0, nullptr, nullptr, {-0.49f, -0.21f, 0.98f, 0.42f},
      "blackboard_drawing"},
     {"microscope", 0, nullptr, nullptr, {-0.35f, -0.23f, 0.7f, 0.46f}},
+    {"balance", 0, nullptr, nullptr, {-0.35f, -0.18f, 0.7f, 0.36f},
+     "balance_idle"},
+    {"molecules", 0, nullptr, nullptr, {-0.49f, -0.21f, 0.98f, 0.42f},
+     "molecules_idle"},
     {"globe", 0, nullptr, "globe_ball", {-0.27f, -0.27f, 0.54f, 0.54f}},
 };
 const size_t PROP_MODEL_COUNT = sizeof(PROP_MODELS) / sizeof(PROP_MODELS[0]);
@@ -34,7 +38,7 @@ const size_t PROP_MODEL_COUNT = sizeof(PROP_MODELS) / sizeof(PROP_MODELS[0]);
 const char *const PROP_IDS[] = {
     "bench",   "trash_can", "street_light", "flower_pot", "fountain",
     "bookshelf", "lantern", "desk",         "blackboard", "globe",
-    "microscope",
+    "microscope", "balance", "molecules",
     "barrel",  "car",       "counter",      "crate",      "tile",
     "pavement", "woodtile", "wall",         "wall_wood",  "tree",
     "player",  "npc",

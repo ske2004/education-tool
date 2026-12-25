@@ -901,13 +901,13 @@ void show_editor_ui(GuiEditor &editor, UiPass &user, ResourceSpec &resources,
 
     World &shown_world =
         editor.playtesting ? editor.playtest.world : editor.dispatcher.world;
-    GeneratedObject writing = {};
-    bool has_writing =
-        editor.playtesting && editor.playtest.write_on_board(writing);
+    GeneratedObject parts = {};
+    bool has_parts =
+        editor.playtesting && editor.playtest.closeup_parts(parts);
     render_place(*place, renderer, resources, shown_world.time_of_day,
                  editor.playtesting ? editor.playtest.closeup_object()
                                     : nullptr,
-                 has_writing ? &writing : nullptr);
+                 has_parts ? &parts : nullptr);
 
     renderer.end_pass();
 

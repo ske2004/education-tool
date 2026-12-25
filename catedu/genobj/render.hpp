@@ -60,11 +60,11 @@ void genobj_emit_object(GenSink sink, const GenResources &resources,
                         const GeneratedObject &object,
                         Matrix4 matrix = Matrix4::identity());
 
-// `spin` is how far a globe is turned, in degrees. A blackboard is empty when
-// it's `erased`.
+// `spin` is how far a globe is turned, in degrees. Props that
+// are `in_use` are drawn without their idle part.
 void genobj_emit_prop(GenSink sink, const GenResources &resources,
                       const char *id, Matrix4 matrix = Matrix4::identity(),
-                      float spin = 0, bool erased = false);
+                      float spin = 0, bool in_use = false);
 
 void genobj_render_object(Renderer &renderer, const GenResources &resources,
                           const GeneratedObject &object,

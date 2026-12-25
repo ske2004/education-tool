@@ -3,8 +3,10 @@
 #include "catedu/gui/transition/transition.hpp"
 #include "catedu/scene/physics.hpp"
 #include "catedu/scene/world.hpp"
+#include "catedu/scene/balance_puzzle.hpp"
 #include "catedu/scene/inventory.hpp"
 #include "catedu/scene/math_lesson.hpp"
+#include "catedu/scene/molecule_puzzle.hpp"
 #include "catedu/ui/user.hpp"
 #include <catedu/sys/input.hpp>
 #include <set>
@@ -55,6 +57,18 @@ struct BoardCloseup
     MathLesson lesson;
 };
 
+// The player solving puzzles at a balance or a molecule board
+struct PuzzleCloseup
+{
+    // Null when the player isn't at one.
+    Object *object;
+    // Only the one that belongs to the object is used.
+    BalancePuzzle balance;
+    MoleculePuzzle molecules;
+
+    bool at_balance() const;
+};
+
 struct Playtest
 {
     TableId player;
@@ -76,6 +90,7 @@ struct Playtest
 
     GlobeCloseup closeup = {};
     BoardCloseup board_closeup = {};
+    PuzzleCloseup puzzle_closeup = {};
 
     // Whole coordinates where a character would be inside something solid.
     std::set<std::pair<int, int>> blocked;
@@ -108,8 +123,13 @@ struct Playtest
 
     void look_at_board(Object *board);
     void show_board(UiPass &user, Input &input, EditorCamera &camera);
-    // Returns false when the board keeps its drawing.
-    bool write_on_board(GeneratedObject &writing) const;
+    void look_at_puzzle(Object *object);
+    void advance_puzzle(int steps);
+    void show_balance(UiPass &user, Input &input, EditorCamera &camera);
+    void show_molecules(UiPass &user, Input &input, EditorCamera &camera);
+    // Makes the parts that a lesson or a puzzle puts on the closeup object.
+    // Returns false when it keeps its idle part.
+    bool closeup_parts(GeneratedObject &parts) const;
 
     void look_at_globe(Object *globe);
     // Spins the globe that the player looks at. It lands on a continent they

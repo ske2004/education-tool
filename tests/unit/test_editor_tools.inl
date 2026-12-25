@@ -7,8 +7,11 @@
 #include "catedu/gui/editor/edit_line.hpp"
 #include "catedu/gui/editor/playtest.hpp"
 #include "catedu/scene/navigation.hpp"
+#include "catedu/genobj/balance.hpp"
 #include "catedu/genobj/chalk.hpp"
+#include "catedu/genobj/molecules.hpp"
 #include "catedu/genobj/prop.hpp"
+#include "catedu/genobj/render.hpp"
 #include "catedu/resources/resources.hpp"
 #include "catedu/scene/sample_world.hpp"
 #include "tau/tau.h"
@@ -1065,6 +1068,7 @@ TEST(SampleWorld, PopulatesNamedNpcsItemsPropsAndEducationalScript)
     int total_prop_count = 0;
     int named_prop_count = 0;
     int desk_count = 0;
+    int puzzle_count = 0;
 
     bool found_mayor = false;
     bool found_engineer = false;
@@ -1156,6 +1160,8 @@ TEST(SampleWorld, PopulatesNamedNpcsItemsPropsAndEducationalScript)
                     named_prop_count++;
                 CHECK_TRUE(find_prop_model(obj.id));
                 desk_count += strcmp(obj.id, "desk") == 0;
+                puzzle_count += strcmp(obj.id, "balance") == 0 ||
+                                strcmp(obj.id, "molecules") == 0;
                 if (&place == outdoor)
                     outdoor_prop_count++;
             }
@@ -1171,7 +1177,8 @@ TEST(SampleWorld, PopulatesNamedNpcsItemsPropsAndEducationalScript)
     // 1 outdoor place + 4 building interiors
     CHECK_EQ(place_count, 5);
     CHECK_EQ(interior_with_props_count, 4);
-    CHECK_EQ(desk_count, 8);
+    CHECK_EQ(desk_count, 4);
+    CHECK_EQ(puzzle_count, 2);
 
     CHECK_TRUE(has_road);
     CHECK_TRUE(has_building);
@@ -1861,9 +1868,218 @@ TEST(Playtest, BlackboardStartsALesson)
     CHECK_STREQ(playtest.closeup_object()->id, "blackboard");
 
     // The drawing stays until the lesson starts.
-    GeneratedObject writing = {};
-    CHECK_FALSE(playtest.write_on_board(writing));
+    GeneratedObject parts = {};
+    CHECK_FALSE(playtest.closeup_parts(parts));
     playtest.board_closeup.lesson.start(SumKind::add);
-    CHECK(playtest.write_on_board(writing));
+    CHECK(playtest.closeup_parts(parts));
     playtest.destroy();
+}
+
+TEST(BalancePuzzle, HasOneHookThatBalances)
+{
+    for (unsigned seed = 0; seed < 500; seed++)
+    {
+        BalancePuzzle puzzle = BalancePuzzle::create(seed);
+        CHECK_EQ(puzzle.difference(), 0);
+        puzzle.next();
+        for (int i = 0; i < BALANCE_PUZZLES; i++)
+        {
+            CHECK_EQ(puzzle.number, i);
+            CHECK_EQ(puzzle.left_count, i < 3 ? 1 : 2);
+            puzzle.next(); // Does nothing until it's solved
+            CHECK_EQ(puzzle.number, i);
+
+            int solutions = 0;
+            for (int hook = 1; hook <= BALANCE_STEPS && !puzzle.solved(); hook++)
+            {
+                puzzle.hang(hook);
+                solutions += puzzle.solved();
+            }
+            CHECK_EQ(solutions, 1);
+            puzzle.next();
+        }
+        CHECK(puzzle.stage == BalancePuzzle::Stage::finished);
+    }
+}
+
+TEST(BalancePuzzle, HeavierSideGoesDownAndSettles)
+{
+    BalancePuzzle puzzle = BalancePuzzle::create(1);
+    puzzle.next();
+    // Nothing hangs on the right yet, so it goes up.
+    for (int i = 0; i < 180; i++)
+    {
+        puzzle.advance(1 / 60.0f);
+    }
+    CHECK(puzzle.settled());
+    CHECK(puzzle.angle > 0.05f);
+
+    // It's drawn that way too, like a box that sticks out to the right.
+    GeneratedObject beam = {};
+    beam.push_colored_box({{0.9f, -0.1f, -0.1f}, {1.1f, 0.1f, 0.1f}}, {});
+    beam.tilt_last({0, 0, 0}, puzzle.angle);
+    Vector3 end = {};
+    GenSink sink = {[](void *user, const GenDraw &draw) {
+                        *(Vector3 *)user = draw.matrix * Vector3{0, 0, 0};
+                    },
+                    &end};
+    genobj_emit_object(sink, GenResources{}, beam);
+    CHECK(fabsf(end.y - sinf(puzzle.angle)) < 0.001f);
+
+    for (int hook = 1; hook <= BALANCE_STEPS && !puzzle.solved(); hook++)
+    {
+        puzzle.hang(hook);
+    }
+    CHECK_FALSE(puzzle.settled());
+    for (int i = 0; i < 240; i++)
+    {
+        puzzle.advance(1 / 60.0f);
+    }
+    CHECK(puzzle.settled());
+    CHECK(fabsf(puzzle.angle) < 0.01f);
+    CHECK(genmesh_generate_balance(puzzle).num_components > 11);
+}
+
+TEST(MoleculePuzzle, MoleculesFollowTheRulesOfBonds)
+{
+    for (const Molecule &molecule : MOLECULES)
+    {
+        int bonds[MAX_ATOMS] = {};
+        for (int i = 0; i < molecule.bond_count; i++)
+        {
+            bonds[molecule.bonds[i].from] += molecule.bonds[i].order;
+            bonds[molecule.bonds[i].to] += molecule.bonds[i].order;
+        }
+        for (int i = 0; i < molecule.atom_count; i++)
+        {
+            CHECK_EQ(bonds[i], ATOM_BONDS[(int)molecule.atoms[i].kind]);
+        }
+
+        // The formula has the same atoms.
+        int counted[ATOM_KIND_COUNT] = {};
+        for (const char *c = molecule.formula; *c; c++)
+        {
+            int kind = (int)(strchr("HCNO", *c) - "HCNO");
+            bool many = c[1] >= '0' && c[1] <= '9';
+            counted[kind] += many ? c[1] - '0' : 1;
+            c += many;
+        }
+        for (int i = 0; i < ATOM_KIND_COUNT; i++)
+        {
+            CHECK_EQ(counted[i], molecule.count((AtomKind)i));
+        }
+    }
+}
+
+TEST(MoleculePuzzle, BuildsOnlyWithTheRightAtoms)
+{
+    MoleculePuzzle puzzle = MoleculePuzzle::create();
+    puzzle.next();
+    CHECK_STREQ(MOLECULES[puzzle.number].name, "Water");
+    puzzle.add(AtomKind::hydrogen);
+    puzzle.add(AtomKind::oxygen);
+    puzzle.build();
+    CHECK_FALSE(puzzle.built);
+    CHECK(puzzle.mistaken_kind == AtomKind::hydrogen);
+    CHECK_EQ(puzzle.mistake, -1);
+    puzzle.add(AtomKind::hydrogen);
+    puzzle.build();
+    CHECK(puzzle.built);
+    CHECK_EQ(puzzle.first_tries, 0);
+    CHECK_EQ(puzzle.place_of(0), 1);
+    CHECK_EQ(puzzle.place_of(1), 0);
+    CHECK_EQ(puzzle.place_of(2), 2);
+
+    while (true)
+    {
+        puzzle.advance(2);
+        GeneratedObject parts = genmesh_generate_molecules(puzzle);
+        for (size_t i = 0; i < parts.num_components; i++)
+        {
+            CHECK(fabsf(parts.components[i].position.x) < 0.4f);
+            CHECK(parts.components[i].position.y > 0.57f);
+            CHECK(parts.components[i].position.y < 1.15f);
+        }
+        puzzle.next();
+        if (puzzle.finished())
+        {
+            break;
+        }
+        const Molecule &molecule = MOLECULES[puzzle.number];
+        for (int i = 0; i < molecule.atom_count; i++)
+        {
+            puzzle.add(molecule.atoms[i].kind);
+        }
+        puzzle.build();
+        CHECK(puzzle.built);
+    }
+    CHECK_EQ(puzzle.first_tries, MOLECULE_COUNT - 2);
+}
+
+TEST(Playtest, PuzzlesOpenAtTheirProps)
+{
+    for (const char *id : {"balance", "molecules"})
+    {
+        World world = World::create();
+        world.first->place_object({Object::Type::player, 0, 0, 0});
+        Object prop = {Object::Type::prop, 0, 2, 0};
+        strcpy(prop.id, id);
+        world.first->place_object(prop);
+
+        Playtest playtest = Playtest::create(world);
+        playtest.current = nullptr;
+        GuiTransition transition = GuiTransition::create();
+        Input input = {};
+        input.k[SAPP_KEYCODE_E].pressed = true;
+        playtest.simulate(input, transition, 1);
+        REQUIRE_TRUE(playtest.closeup_object() != nullptr);
+        CHECK_STREQ(playtest.closeup_object()->id, id);
+        CHECK_EQ(playtest.puzzle_closeup.at_balance(),
+                 strcmp(id, "balance") == 0);
+        GeneratedObject parts = {};
+        CHECK(playtest.closeup_parts(parts));
+        playtest.destroy();
+    }
+}
+
+TEST(Playtest, EverythingInTheSchoolCanBeUsed)
+{
+    Dispatcher disp = generate_sample_world();
+    int used = 0;
+    for (const char *id : {"blackboard", "globe", "balance", "molecules"})
+    {
+        World world = disp.world.clone();
+        Object *prop = nullptr;
+        for (auto &place : iter(world.places))
+        {
+            for (auto &object : iter(place.objects))
+            {
+                if (strcmp(object.id, id) == 0)
+                {
+                    prop = &object;
+                    world.first = world.current = &place;
+                }
+            }
+        }
+        REQUIRE_TRUE(prop != nullptr);
+
+        // Without the Teacher, who might be standing around
+        Playtest playtest = Playtest::create(world);
+        for (auto &object : iter(playtest.world.current->objects))
+        {
+            if (object.type == Object::Type::npc)
+            {
+                object.x = 1000;
+            }
+        }
+        // In front of it, on the side that the camera shows
+        PhysicsBody &player =
+            playtest.physics.bodies.get_assert(playtest.player);
+        player.area.pos = Vector2{prop->x, prop->y + 1.2f} - player.area.siz * 0.5f;
+        CHECK_STREQ(playtest.find_interactable()->id, id);
+        used++;
+        playtest.destroy();
+    }
+    CHECK_EQ(used, 4);
+    disp.destroy();
 }
