@@ -1,4 +1,5 @@
 #include "catedu/genobj/building.hpp"
+#include "catedu/genobj/animal.hpp"
 #include "catedu/genobj/npc.hpp"
 #include "catedu/gui/editor/edit_basic.hpp"
 #include "catedu/gui/editor/edit_building.hpp"
@@ -7,6 +8,7 @@
 #include "catedu/gui/editor/playtest.hpp"
 #include "catedu/scene/navigation.hpp"
 #include "catedu/genobj/prop.hpp"
+#include "catedu/resources/resources.hpp"
 #include "catedu/scene/sample_world.hpp"
 #include "tau/tau.h"
 
@@ -1429,31 +1431,83 @@ TEST(Playtest, GlobeLandsOnThePickedContinent)
     playtest.destroy();
 }
 
+// The height of the lowest point of an object that is made of models
+static float lowest_point(const GeneratedObject &object)
+{
+    float lowest = 100;
+    for (size_t i = 0; i < object.num_components; i++)
+    {
+        const GeneratedObjectComponent &part = object.components[i];
+        const char *path = nullptr;
+        int submodel = 0;
+        RawModel raw = {};
+        if (!part.model || !find_model_source(part.model, &path, &submodel) ||
+            !RawModel::load_gltf(path, raw))
+        {
+            return -100;
+        }
+
+        Matrix4 matrix = Matrix4::translate(part.pivot) *
+                         Matrix4::rotate_x(part.swing) *
+                         Matrix4::translate(part.position - part.pivot);
+        cgltf_primitive &mesh = raw.data->meshes[0].primitives[0];
+        for (size_t j = 0; j < mesh.attributes_count; j++)
+        {
+            cgltf_accessor *positions = mesh.attributes[j].data;
+            if (mesh.attributes[j].type != cgltf_attribute_type_position)
+            {
+                continue;
+            }
+            for (size_t k = 0; k < positions->count; k++)
+            {
+                Vector3 vertex;
+                cgltf_accessor_read_float(positions, k, vertex.values, 3);
+                lowest = fminf(lowest, (matrix * vertex).y);
+            }
+        }
+        raw.deinit();
+    }
+    return lowest;
+}
+
 TEST(Characters, FeetStayOnTheGround)
 {
     for (float swing : {-0.7f, -0.2f, 0.0f, 0.3f, 0.78f})
     {
-        GeneratedObject person = genmesh_generate_npc({swing, 0});
-        float lowest = 100;
-        int swinging = 0;
-        for (size_t i = 0; i < person.num_components; i++)
-        {
-            const GeneratedObjectComponent &part = person.components[i];
-            swinging += part.swing != 0;
-            Matrix4 turn = Matrix4::translate(part.pivot) *
-                           Matrix4::rotate_x(part.swing) *
-                           Matrix4::translate(part.pivot * -1.0f);
-            for (float y : {part.box.min.y, part.box.max.y})
-            {
-                for (float z : {part.box.min.z, part.box.max.z})
-                {
-                    lowest = fminf(lowest, (turn * Vector3{0, y, z}).y);
-                }
-            }
-        }
-        CHECK(fabsf(lowest) < 0.001f);
-        CHECK_EQ(swinging, swing == 0 ? 0 : 4);
+        // The round edges of the shoes let them sink or float a tiny bit.
+        CHECK(fabsf(lowest_point(genmesh_generate_npc({swing, 0}))) < 0.025f);
+        CHECK(fabsf(lowest_point(genmesh_generate_animal({swing, 0}))) <
+              0.025f);
     }
+}
+
+TEST(Characters, LooksAreVariedButStayTheSame)
+{
+    World world = World::create();
+    Object *a = world.first->place_object({Object::Type::npc, 0, 1, 1});
+    Object *b = world.first->place_object({Object::Type::npc, 0, 3, 1});
+    REQUIRE_TRUE(a && b);
+    CHECK(a->look != b->look);
+
+    // Moving doesn't change what they look like.
+    unsigned look = a->look;
+    a->x = 7;
+    CHECK_EQ(a->look, look);
+    world.destroy();
+
+    int different = 0;
+    PersonLook first = find_person_look("", 0);
+    for (unsigned seed = 1; seed <= 20; seed++)
+    {
+        PersonLook other = find_person_look("", seed * 73856093u);
+        different += strcmp(other.hair_model, first.hair_model) != 0 ||
+                     memcmp(&other.shirt, &first.shirt, sizeof(Color)) != 0;
+    }
+    CHECK(different >= 15);
+
+    // The name decides, no matter where they are.
+    CHECK_STREQ(find_person_look("Engineer", 1).head_extra, "hat_hard");
+    CHECK_STREQ(find_person_look("Engineer", 2).head_extra, "hat_hard");
 }
 
 TEST(Characters, TurnTheShortWayAround)

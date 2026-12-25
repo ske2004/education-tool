@@ -51,6 +51,11 @@ PALETTE = {
     "white": 0xECEFF1FF,
     "board": 0x2C5A47FF,
     "ocean": 0x2F78C4FF,
+    "tint": 0xFFFFFFFF,  # Parts that the engine gives a color
+    "ink": 0x26262EFF,
+    "lips": 0xB5564EFF,
+    "wool": 0xF6F1E6FF,
+    "fleece_skin": 0x4B4550FF,
 }
 CELLS = 8  # The palette is a grid of CELLS x CELLS colors...
 CELL_PX = 8  # ...each a square this wide, so filtering doesn't mix them.
@@ -104,6 +109,21 @@ class Builder:
             )
         rotation = Matrix.Rotation(math.radians(tilt), 4, "X")
         self._add(part, color, Matrix.Translation(center) @ rotation)
+
+    def soft_box(self, center, size, color, radius, top=(1, 1)):
+        """A box with round edges. `top` scales its upper end along X and Z."""
+        part = bmesh.new()
+        bmesh.ops.create_cube(part, size=1)
+        bmesh.ops.scale(part, vec=size, verts=part.verts)
+        bmesh.ops.bevel(
+            part, geom=part.edges[:], offset=radius, segments=3, profile=0.5,
+            affect="EDGES",
+        )  # fmt: skip
+        for vert in part.verts:
+            height = vert.co.y / size[1] + 0.5
+            vert.co.x *= 1 + (top[0] - 1) * height
+            vert.co.z *= 1 + (top[1] - 1) * height
+        self._add(part, color, Matrix.Translation(center))
 
     def tube(self, start, end, radius, color, end_radius=None, sides=12):
         """A capped cylinder or cone between two points."""
@@ -281,7 +301,9 @@ def check(path):
     low = [round(min(p[i] for p in positions), 3) for i in range(3)]
     high = [round(max(p[i] for p in positions), 3) for i in range(3)]
     require(
-        abs(low[1]) < 0.001 or path.stem.endswith(("_glow", "_ball")),
+        abs(low[1]) < 0.001
+        or path.stem.endswith(("_glow", "_ball"))
+        or path.stem in BODY_PARTS,
         f"doesn't rest on the ground: y starts at {low[1]}",
     )
     print(f"{path.stem}: {len(indices) // 3} triangles, from {low} to {high}")
@@ -596,6 +618,194 @@ def microscope(b):
         b.tube((0.12, 0.6, z * 0.6), (0.12, 0.6, z * 1.4), 0.032, "metal")
 
 
+# The parts of characters, see catedu/genobj/character.cpp. They face +Z, and
+# the origin is the joint they swing around: the hip or the shoulder. For the
+# head and what's on it, it's the bottom of the head. What's on the torso has
+# its origin on the ground, like the torso.
+
+
+def person_head(b):
+    b.tube((0, -0.1, 0), (0, 0.08, 0), 0.12, "tint")
+    b.soft_box((0, 0.29, 0), (0.58, 0.56, 0.54), "tint", 0.15, top=(1.04, 1.02))
+    for x in (-0.3, 0.3):
+        b.ball((x, 0.27, 0), (0.045, 0.08, 0.06), "tint", detail=2)
+    b.ball((0, 0.24, 0.275), (0.045, 0.04, 0.05), "tint", detail=2)
+
+
+def person_face(b):
+    for x in (-0.13, 0.13):
+        b.ball((x, 0.32, 0.262), (0.042, 0.062, 0.025), "ink", detail=2)
+        b.ball((x + 0.012, 0.342, 0.284), (0.013, 0.016, 0.008), "white")
+    smile = [(-0.07, 0.15), (-0.035, 0.132), (0, 0.127), (0.035, 0.132), (0.07, 0.15)]
+    for (x0, y0), (x1, y1) in zip(smile, smile[1:]):
+        b.tube((x0, y0, 0.268), (x1, y1, 0.268), 0.011, "lips", sides=6)
+
+
+def person_torso(b):
+    b.soft_box((0, 0.97, 0), (0.6, 0.84, 0.36), "tint", 0.1, top=(1.12, 1.0))
+
+
+def person_sleeve(b):
+    b.soft_box((0, -0.13, 0), (0.23, 0.38, 0.26), "tint", 0.08, top=(0.95, 0.95))
+
+
+def person_hand(b):
+    b.soft_box((0, -0.41, 0), (0.16, 0.3, 0.17), "tint", 0.05)
+    b.ball((0, -0.58, 0), (0.1, 0.11, 0.11), "tint", detail=2)
+
+
+def person_leg(b):
+    b.soft_box((0, -0.25, 0), (0.27, 0.6, 0.29), "tint", 0.06)
+
+
+def person_shoe(b):
+    b.soft_box((0, -0.525, 0.04), (0.29, 0.15, 0.42), "tint", 0.05)
+
+
+def person_tie(b):
+    b.box((0, 1.33, 0.185), (0.09, 0.07, 0.03), "book_red", bevel=0.01)
+    b.box((0, 1.12, 0.185), (0.1, 0.34, 0.02), "book_red", bevel=0.008)
+
+
+def person_apron(b):
+    b.soft_box((0, 0.8, 0.165), (0.5, 0.6, 0.06), "tint", 0.02)
+    b.soft_box((0, 1.17, 0.17), (0.34, 0.2, 0.05), "tint", 0.02)
+    b.box((0, 0.72, 0.2), (0.26, 0.14, 0.02), "tint", bevel=0.005)  # Pocket
+    for x in (-0.14, 0.14):
+        b.box((x, 1.31, 0.165), (0.04, 0.14, 0.05), "tint", bevel=0)
+
+
+def person_backpack(b):
+    b.soft_box((0, 1.03, -0.28), (0.46, 0.56, 0.22), "tint", 0.07)
+    b.soft_box((0, 0.93, -0.4), (0.32, 0.26, 0.08), "tint", 0.03)
+    b.box((0, 1.33, -0.25), (0.12, 0.05, 0.04), "metal_dark", bevel=0.01)
+    for x in (-0.2, 0.2):
+        b.box((x, 1.12, 0.18), (0.07, 0.46, 0.025), "tint", bevel=0.008)
+        b.box((x, 1.375, 0), (0.07, 0.03, 0.36), "tint", bevel=0.008)
+
+
+def glasses(b):
+    for x in (-0.13, 0.13):
+        for i in range(10):
+            ends = [
+                (x + 0.095 * math.cos(a), 0.32 + 0.095 * math.sin(a), 0.305)
+                for a in (math.tau * i / 10, math.tau * (i + 1) / 10)
+            ]
+            b.tube(*ends, 0.012, "metal_dark", sides=6)
+        side = math.copysign(1, x)
+        b.tube((0.225 * side, 0.33, 0.3), (0.31 * side, 0.33, 0), 0.011, "metal_dark", sides=6)
+    b.tube((-0.04, 0.33, 0.305), (0.04, 0.33, 0.305), 0.011, "metal_dark", sides=6)
+
+
+def hair_short(b):
+    b.soft_box((0, 0.51, -0.025), (0.66, 0.22, 0.6), "tint", 0.1, top=(0.94, 0.94))
+    b.soft_box((0, 0.36, -0.2), (0.64, 0.4, 0.22), "tint", 0.09)
+    for x in (-0.16, 0.02, 0.18):  # Fringe
+        b.soft_box((x, 0.48, 0.25), (0.2, 0.13, 0.1), "tint", 0.045)
+
+
+def hair_long(b):
+    hair_short(b)
+    b.soft_box((0, 0.17, -0.24), (0.64, 0.64, 0.18), "tint", 0.08)
+    for x in (-0.3, 0.3):
+        b.soft_box((x, 0.24, -0.08), (0.12, 0.54, 0.3), "tint", 0.05)
+
+
+def hair_bun(b):
+    hair_short(b)
+    b.ball((0, 0.62, -0.26), (0.16, 0.15, 0.16), "tint", detail=2)
+
+
+def hair_curly(b):
+    for x, y, z, size in (
+        (0, 0.58, 0, 0.22), (-0.2, 0.54, 0.08, 0.17), (0.2, 0.54, 0.08, 0.17),
+        (-0.24, 0.48, -0.12, 0.18), (0.24, 0.48, -0.12, 0.18), (0, 0.52, 0.18, 0.15),
+        (0, 0.5, -0.22, 0.2), (-0.2, 0.3, -0.22, 0.17), (0.2, 0.3, -0.22, 0.17),
+        (0, 0.28, -0.25, 0.17),
+    ):  # fmt: skip
+        b.ball((x, y, z), (size,) * 3, "tint", detail=2)
+
+
+def hat_hard(b):
+    b.lathe(
+        [(0, 0.46), (0.42, 0.46), (0.42, 0.49), (0.39, 0.5), (0.38, 0.62)]
+        + [(0.31, 0.75), (0.17, 0.82), (0, 0.84)],
+        "book_yellow",
+    )
+    b.soft_box((0, 0.475, 0.36), (0.42, 0.035, 0.26), "book_yellow", 0.015)
+    b.soft_box((0, 0.7, 0), (0.09, 0.3, 0.6), "book_yellow", 0.04, top=(1, 0.5))
+
+
+def hat_straw(b):
+    b.lathe(
+        [(0, 0.51), (0.5, 0.52), (0.51, 0.55), (0.39, 0.56), (0.36, 0.74)]
+        + [(0.28, 0.79), (0, 0.8)],
+        "petal_center",
+        sides=20,
+    )
+    b.tube((0, 0.55, 0), (0, 0.62, 0), 0.395, "book_green", end_radius=0.385, sides=20)
+
+
+def hat_top(b):
+    b.lathe(
+        [(0, 0.5), (0.52, 0.5), (0.52, 0.54), (0.38, 0.54), (0.36, 0.98)]
+        + [(0.38, 1.0), (0, 1.0)],
+        "ink",
+        sides=20,
+    )
+    b.tube((0, 0.55, 0), (0, 0.65, 0), 0.386, "book_red", end_radius=0.382, sides=20)
+
+
+def hat_chef(b):
+    b.tube((0, 0.48, 0), (0, 0.68, 0), 0.38, "white", sides=20)
+    for i in range(6):
+        angle = math.tau * i / 6
+        at = (0.22 * math.cos(angle), 0.76, 0.22 * math.sin(angle))
+        b.ball(at, (0.2, 0.16, 0.2), "white", detail=2)
+    b.ball((0, 0.84, 0), (0.24, 0.14, 0.24), "white", detail=2)
+
+
+def sheep_body(b):
+    # Bumps of wool, spread evenly over the body
+    b.ball((0, 0.68, 0), (0.33, 0.29, 0.47), "wool", detail=2)
+    count = 34
+    for i in range(count):
+        y = 1 - 2 * (i + 0.5) / count
+        around = math.sqrt(1 - y * y)
+        angle = i * math.pi * (3 - math.sqrt(5))
+        at = Vector((around * math.cos(angle), y, around * math.sin(angle)))
+        center = (0.3 * at.x, 0.68 + 0.25 * at.y, 0.44 * at.z)
+        b.ball(center, (0.125, 0.115, 0.125), "wool", detail=2)
+    b.ball((0, 0.76, -0.55), (0.08, 0.08, 0.08), "wool", detail=2)  # Tail
+
+
+def sheep_head(b):
+    b.soft_box((0, 0.88, 0.62), (0.26, 0.3, 0.32), "fleece_skin", 0.09, top=(1.1, 0.9))
+    for x in (-0.21, 0.21):
+        b.ball((x, 0.93, 0.57), (0.1, 0.04, 0.055), "fleece_skin", detail=2)
+    for x in (-0.09, 0.09):
+        b.ball((x, 0.93, 0.76), (0.04, 0.045, 0.025), "white", detail=2)
+        b.ball((x, 0.93, 0.782), (0.02, 0.025, 0.012), "ink", detail=2)
+    for x, y, z in ((0, 1.05, 0.58), (-0.09, 1.02, 0.52), (0.09, 1.02, 0.52)):
+        b.ball((x, y, z), (0.11, 0.09, 0.11), "wool", detail=2)
+
+
+def sheep_leg(b):
+    b.soft_box((0, -0.15, 0), (0.13, 0.42, 0.13), "fleece_skin", 0.03)
+    b.soft_box((0, -0.36, 0.01), (0.15, 0.08, 0.16), "ink", 0.02)
+
+
+BODY_PARTS = {
+    part.__name__: part
+    for part in (
+        person_head, person_face, person_torso, person_sleeve, person_hand,
+        person_leg, person_shoe, person_tie, person_apron, person_backpack,
+        glasses, hair_short, hair_long, hair_bun, hair_curly, hat_hard,
+        hat_straw, hat_top, hat_chef, sheep_body, sheep_head, sheep_leg,
+    )
+}  # fmt: skip
+
+
 # A "_glow" model is the part of a prop that shines at night. The engine draws
 # it in the same place as the prop. "globe_ball" is the part of the globe that
 # turns.
@@ -614,6 +824,7 @@ MODELS = {
     "globe": globe,
     "globe_ball": globe_ball,
     "microscope": microscope,
+    **BODY_PARTS,
 }
 
 # Models with a texture of their own

@@ -27,6 +27,17 @@ void GeneratedObject::push_window_box(Box3 box)
     push(component);
 }
 
+void GeneratedObject::push_model(const char *model, Vector3 position,
+                                 Color color)
+{
+    GeneratedObjectComponent component = {};
+    component.model = model;
+    component.position = position;
+    component.color = color;
+
+    push(component);
+}
+
 void GeneratedObject::swing_last(Vector3 pivot, float angle)
 {
     assert(num_components > 0);

@@ -14,6 +14,11 @@ static void init_callback(void *userdata)
     sg_desc desc = {};
     desc.environment = sglue_environment();
     desc.logger.func = slog_func;
+    // Every model takes two buffers, an image and a sampler, and the defaults
+    // only leave room for about 60 models.
+    desc.buffer_pool_size = 1024;
+    desc.image_pool_size = 512;
+    desc.sampler_pool_size = 512;
     sg_setup(&desc);
 
     userdata_to_setup(userdata)->init();

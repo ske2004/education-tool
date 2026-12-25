@@ -1,7 +1,7 @@
 #include "npc.hpp"
 
-GeneratedObject genmesh_generate_npc(CharacterPose pose)
+GeneratedObject genmesh_generate_npc(CharacterPose pose, const char *id,
+                                     unsigned look)
 {
-    return genmesh_generate_person(Color::hex(0xff9800FF),
-                                   Color::hex(0x424242FF), pose);
+    return genmesh_generate_person(find_person_look(id, look), pose);
 }

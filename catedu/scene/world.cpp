@@ -269,6 +269,8 @@ Object *Place::place_object(Object object)
 
     Object *obj = objects.alloc();
     *obj = object;
+    obj->look = (unsigned)(int)object.x * 73856093u ^
+                (unsigned)(int)object.y * 19349663u;
 
     return obj;
 }

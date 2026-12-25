@@ -41,7 +41,29 @@ const ModelProto model_protos[] = {
     {"globe_ball", "./assets/models/globe_ball.gltf"},
     {"microscope", "./assets/models/microscope.gltf"},
     {"street_light_glow", "./assets/models/street_light_glow.gltf"},
-    {"lantern_glow", "./assets/models/lantern_glow.gltf"}};
+    {"lantern_glow", "./assets/models/lantern_glow.gltf"},
+    {"person_head", "./assets/models/person_head.gltf"},
+    {"person_face", "./assets/models/person_face.gltf"},
+    {"person_torso", "./assets/models/person_torso.gltf"},
+    {"person_sleeve", "./assets/models/person_sleeve.gltf"},
+    {"person_hand", "./assets/models/person_hand.gltf"},
+    {"person_leg", "./assets/models/person_leg.gltf"},
+    {"person_shoe", "./assets/models/person_shoe.gltf"},
+    {"person_tie", "./assets/models/person_tie.gltf"},
+    {"person_apron", "./assets/models/person_apron.gltf"},
+    {"person_backpack", "./assets/models/person_backpack.gltf"},
+    {"glasses", "./assets/models/glasses.gltf"},
+    {"hair_short", "./assets/models/hair_short.gltf"},
+    {"hair_long", "./assets/models/hair_long.gltf"},
+    {"hair_bun", "./assets/models/hair_bun.gltf"},
+    {"hair_curly", "./assets/models/hair_curly.gltf"},
+    {"hat_hard", "./assets/models/hat_hard.gltf"},
+    {"hat_straw", "./assets/models/hat_straw.gltf"},
+    {"hat_top", "./assets/models/hat_top.gltf"},
+    {"hat_chef", "./assets/models/hat_chef.gltf"},
+    {"sheep_body", "./assets/models/sheep_body.gltf"},
+    {"sheep_head", "./assets/models/sheep_head.gltf"},
+    {"sheep_leg", "./assets/models/sheep_leg.gltf"}};
 
 ResourceSpec load_resource_spec()
 {

@@ -47,7 +47,9 @@ Programmatic export is available via `export_world_gltf` in
 - **Nodes.** Each scene has a `ground` node and one node per placed object,
   named after its type (`building`, `road`, `tree`, ...) or, for props, after
   the prop ID (`barrel`, `bench`, ...). The object node holds the object's
-  position; its children are the boxes and models it's drawn with.
+  position; its children are the boxes and models it's drawn with. A person or
+  an animal is made of parts such as `person_head` and `person_leg`, whose
+  origins are the joints they swing around.
 - **Object Extras.** Object nodes carry the editor properties in `extras`, so the
   game logic can be rebuilt in another engine:
 

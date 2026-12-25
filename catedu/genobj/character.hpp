@@ -30,10 +30,26 @@ struct CharacterPose
 };
 
 // How high to put a body so that its swinging legs still touch the ground.
-float character_ground_offset(float leg_length, float leg_width, float swing);
+// `heel` and `toe` are how far the foot reaches back and forward from the leg.
+float character_ground_offset(float leg_length, float heel, float toe,
+                              float swing);
 
 // Turns a model from facing +Z to the direction.
 Matrix4 character_matrix(const CharacterMotion &motion);
 
-GeneratedObject genmesh_generate_person(Color shirt, Color trousers,
+struct PersonLook
+{
+    Color skin, shirt, trousers, shoes, hair;
+    // The model of the hair
+    const char *hair_model;
+    // Models of a hat or glasses, and of something worn on the body, or null.
+    const char *head_extra, *body_extra;
+    Color body_extra_color;
+};
+
+// People with a known name look like their job, others get a look by chance
+// from their name and `seed`.
+PersonLook find_person_look(const char *id, unsigned seed);
+
+GeneratedObject genmesh_generate_person(const PersonLook &look,
                                         CharacterPose pose);

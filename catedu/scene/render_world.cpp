@@ -120,7 +120,7 @@ void emit_place_object(GenSink sink, const GenResources &resources,
         mesh = genmesh_generate_tree();
         break;
     case Object::Type::npc:
-        mesh = genmesh_generate_npc(pose);
+        mesh = genmesh_generate_npc(pose, object.id, object.look);
         matrix *= character_matrix(object.motion);
         break;
     case Object::Type::item:

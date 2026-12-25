@@ -34,6 +34,9 @@ struct Object
     float spin;
     // How a character is moving. It isn't saved.
     CharacterMotion motion;
+    // Picks what a person without a known name looks like. It comes from where
+    // they were placed, so it stays the same when the world is loaded again.
+    unsigned look;
 };
 
 // The object type's name in exported files.
