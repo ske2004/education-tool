@@ -5,6 +5,7 @@
 #pragma once
 #include "catedu/core/math/math.hpp"
 #include "catedu/core/memory/buffer.hpp"
+#include "catedu/core/storage/stack.hpp"
 #include "catedu/core/storage/table.hpp"
 #include "catedu/rendering/color.hpp"
 #include "sokol/sokol_gfx.h"
@@ -43,6 +44,25 @@ struct UiBrush
     Vector4 gaps_y;
 };
 
+struct UiTextVertex
+{
+    Vector2 position; // In clip space
+    Vector2 uv;
+    Vector4 color;
+};
+
+// Glyphs waiting to be drawn together. They share one image.
+struct UiTextBatch
+{
+    sg_shader shader;
+    sg_pipeline pipeline;
+    sg_buffer vertex_buffer;
+    sg_buffer index_buffer;
+    size_t buffer_size;
+    UiImageId image;
+    Stack<UiTextVertex> vertices;
+};
+
 struct UiRenderingCore
 {
     UiBuffer buffer;
@@ -56,6 +76,7 @@ struct UiRenderingCore
     Matrix4 matrix;
     Rect rect;
     UiFilter filter;
+    UiTextBatch text;
 
     // Per pipeline
     Vector2 pip_size;
@@ -70,6 +91,11 @@ struct UiRenderingCore
     UiImage *get_image(UiImageId id);
 
     void render_object(UiBrush brush);
+    // Adds a glyph to the text batch. The corners go around the quad.
+    void push_text_quad(UiImageId image, const UiTextVertex (&corners)[4]);
+    // Draws the text batch. Everything that draws or changes how things are
+    // drawn has to call this first, to keep the drawing order.
+    void flush_text();
     void begin_scissor(Rect rect);
     void end_scissor();
 };
