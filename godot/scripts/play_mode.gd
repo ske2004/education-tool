@@ -4,6 +4,7 @@ extends Node
 
 signal exited
 
+const UITheme = preload("res://scripts/ui_theme.gd")
 const StoryData = preload("res://scripts/story.gd")
 const StoryState = preload("res://scripts/story_state.gd")
 const Builder = preload("res://scripts/world_builder.gd")
@@ -434,12 +435,7 @@ func _show_card(title: String, text: String, buttons: Array) -> void:
 	heading.theme_type_variation = "HeaderLabel"
 	heading.add_theme_font_size_override("font_size", 30)
 	card_box.add_child(heading)
-	var body := Label.new()
-	body.text = text
-	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body.custom_minimum_size.x = 560
-	body.add_theme_font_size_override("font_size", 19)
-	card_box.add_child(body)
+	card_box.add_child(_card_body(text))
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_END
 	row.add_theme_constant_override("separation", 10)
@@ -456,6 +452,92 @@ func _show_card(title: String, text: String, buttons: Array) -> void:
 	overlay.visible = true
 	var first: Button = row.get_child(0)
 	first.grab_focus.call_deferred()
+
+
+## Separators that split a line into a term and its meaning, best first.
+const TABLE_SEPARATORS: Array[String] = ["\t", " | ", " = ", " — ", " – ", " - ", ": "]
+
+
+## Splits text written as one "term - meaning" pair per line (a dictionary or
+## glossary) into an intro and rows. Returns {} when the text isn't like that.
+static func table_rows(text: String) -> Dictionary:
+	var lines: Array[String] = []
+	for line in text.strip_edges().split("\n"):
+		if line.strip_edges() != "":
+			lines.append(line.strip_edges())
+	for separator in TABLE_SEPARATORS:
+		# Allow one intro line ("Words from the market:") before the pairs.
+		for intro_count in [0, 1]:
+			if lines.size() - intro_count < 2:
+				continue
+			var rows: Array = []
+			for line: String in lines.slice(intro_count):
+				var at := line.find(separator)
+				if at <= 0:
+					rows.clear()
+					break
+				var term := line.substr(0, at).strip_edges()
+				var meaning := line.substr(at + separator.length()).strip_edges()
+				if term == "" or meaning == "":
+					rows.clear()
+					break
+				rows.append([term, meaning])
+			if not rows.is_empty():
+				return {"intro": "\n".join(lines.slice(0, intro_count)), "rows": rows}
+	return {}
+
+
+## Plain text as a label; dictionaries and glossaries as a two-column table.
+## Long text scrolls so the card's buttons stay on screen.
+func _card_body(text: String) -> Control:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var table := table_rows(text)
+	var intro: String = table.get("intro", text)
+	if intro != "":
+		box.add_child(_body_label(intro))
+	if not table.is_empty():
+		var grid := GridContainer.new()
+		grid.columns = 2
+		grid.add_theme_constant_override("h_separation", 24)
+		grid.add_theme_constant_override("v_separation", 8)
+		for row in table["rows"]:
+			var term := _body_label(row[0])
+			term.autowrap_mode = TextServer.AUTOWRAP_OFF
+			term.add_theme_color_override("font_color", UITheme.ACCENT)
+			grid.add_child(term)
+			var meaning := _body_label(row[1])
+			meaning.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			meaning.custom_minimum_size.x = 200
+			grid.add_child(meaning)
+		box.add_child(grid)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.custom_minimum_size.x = 560
+	scroll.add_child(box)
+	# Grow with the content up to most of the screen, then scroll.
+	box.minimum_size_changed.connect(func():
+		scroll.custom_minimum_size.y = minf(box.get_combined_minimum_size().y, get_viewport().get_visible_rect().size.y * 0.6)
+	)
+	return scroll
+
+
+func _body_label(text: String) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.add_theme_font_size_override("font_size", 19)
+	return label
+
+
+## Opens a backpack item again, so hints and dictionaries can be reread.
+func _inspect(id: String) -> void:
+	if busy:
+		return
+	var item: Dictionary = state.item(id)
+	var text: String = item.get("description", "")
+	_show_card(item.get("name", id), text if text != "" else "Nothing more to read about this.", [["Close", _close_card]])
 
 
 func _close_card() -> void:
@@ -498,7 +580,12 @@ func _refresh_backpack() -> void:
 		var item: Dictionary = state.item(id)
 		var chip := PanelContainer.new()
 		chip.theme_type_variation = "Chip"
-		chip.tooltip_text = item.get("description", "")
+		chip.tooltip_text = "Click to read"
+		chip.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		chip.gui_input.connect(func(event: InputEvent):
+			if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+				_inspect(id)
+		)
 		var row := HBoxContainer.new()
 		chip.add_child(row)
 		var dot := ColorRect.new()

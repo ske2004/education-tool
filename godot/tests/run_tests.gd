@@ -40,6 +40,11 @@ func _run() -> void:
 		"test_every_place_builds",
 		"test_water_and_weather_build",
 		"test_animals_build",
+		"test_dictionaries_read_as_tables",
+		"test_steps_from_old_file",
+		"test_step_ids_avoid_items",
+		"test_deleted_item_does_not_become_step",
+		"test_step_uses_and_problems",
 	]:
 		current = test
 		call(test)
@@ -61,6 +66,18 @@ func _run() -> void:
 	await test_editor_places_moves_and_deletes()
 	current = "test_editor_undo_and_redo"
 	await test_editor_undo_and_redo()
+	current = "test_editor_step_dropdowns"
+	await test_editor_step_dropdowns()
+	current = "test_editor_steps_panel"
+	await test_editor_steps_panel()
+	current = "test_editor_rename_step_keeps_links"
+	await test_editor_rename_step_keeps_links()
+	current = "test_editor_delete_step_and_undo"
+	await test_editor_delete_step_and_undo()
+	current = "test_editor_undo_keeps_steps_panel"
+	await test_editor_undo_keeps_steps_panel()
+	current = "test_editor_new_step_after_undo_is_dropped"
+	await test_editor_new_step_after_undo_is_dropped()
 	print("%d checks, %d failed" % [checks, failures])
 	quit(1 if failures > 0 else 0)
 
@@ -74,6 +91,44 @@ func check(condition: bool, what: String) -> void:
 
 func sample() -> Dictionary:
 	return StoryData.load_file(SAMPLE)["story"]
+
+
+func test_steps_from_old_file() -> void:
+	var s := sample()
+	check(not StoryData.find(s, "steps", "learned_cycle").is_empty(), "a fact in sets becomes a step")
+	check(StoryData.step_name(s, "learned_cycle") == "Learned cycle", "old facts get readable names")
+	check(StoryData.find(s, "steps", "notebook").is_empty(), "an item used as a condition isn't a step")
+	var again := StoryData.normalized(s)
+	check(again["steps"].size() == s["steps"].size(), "normalizing twice adds nothing")
+
+
+func test_step_ids_avoid_items() -> void:
+	var s := sample()
+	var id := StoryData.new_fact_id(s, "Notebook")
+	check(id != "notebook" and StoryData.find(s, "items", id).is_empty(), "a step can't take an item's id")
+	s["steps"].append({"id": id, "name": "Notebook"})
+	check(StoryData.new_fact_id(s, "Notebook") != id, "or another step's id")
+
+
+func test_deleted_item_does_not_become_step() -> void:
+	var s := sample()
+	s["items"].clear()
+	s = StoryData.normalized(s)
+	check(StoryData.find(s, "steps", "notebook").is_empty(), "a deleted item doesn't come back as a step")
+	check(StoryData.problems(s).any(func(p): return "notebook" in p), "the broken reference is still reported")
+
+
+func test_step_uses_and_problems() -> void:
+	var s := sample()
+	var uses := StoryData.step_uses(s, "learned_cycle")
+	check(uses["sets"].size() == 1, "one choice completes learned_cycle")
+	check(uses["requires"].size() == 2 and uses["unless"].size() == 2, "two lines need it, two hide with it")
+	check(uses["requires"].has({"character": "mayor", "line": 2, "choice": -1}), "uses point at the line")
+	s["steps"].append({"id": "orphan", "name": "Finds the key"})
+	check(not StoryData.problems(s).any(func(p): return "Finds the key" in p), "an unused step isn't reported")
+	s["characters"][0]["lines"][2]["requires"] = "orphan"
+	check(StoryData.problems(s).has("Nothing completes the step “Finds the key” yet."), "a needed step nothing completes is reported")
+	check(StoryData.problems(s).has("Mayor Lena, line 3: nothing completes the step “Finds the key”."), "missing links use the step's name")
 
 
 func test_sample_is_ready_to_play() -> void:
@@ -365,9 +420,25 @@ func test_play_mode_talk_pick_up_and_travel() -> void:
 	check(play.state.inventory.has("notebook"), "picking up adds to the backpack")
 	check(play.overlay.visible, "the item's description is shown")
 	play._close_card()
+	play._inspect("notebook")
+	check(play.overlay.visible and play.busy, "a backpack item can be opened again")
+	check(play.card_box.find_children("*", "GridContainer", true, false).size() == 1, "the notebook's terms show as a table")
+	play._close_card()
+	check(not play.busy, "closing the item resumes play")
 	await _frames(2)
 	play.queue_free()
 	await _frames(1)
+
+
+func test_dictionaries_read_as_tables() -> void:
+	var t: Dictionary = PlayMode.table_rows("Words from the market:\napple - jablko\npear - hruška\n\nbread - chléb")
+	check(t.get("intro") == "Words from the market:", "an intro line stays above the table")
+	check(t.get("rows") == [["apple", "jablko"], ["pear", "hruška"], ["bread", "chléb"]], "each line becomes a row")
+	check(PlayMode.table_rows("sun = slunce\nrain = déšť")["rows"].size() == 2, "= works as a separator")
+	check(PlayMode.table_rows("sun\tslunce\nrain\tdéšť")["rows"].size() == 2, "tabs work as a separator")
+	check(PlayMode.table_rows("Find the key. It is under the well.").is_empty(), "a plain hint is not a table")
+	check(PlayMode.table_rows("one - two").is_empty(), "a single pair is not a table")
+	check(PlayMode.table_rows("Go north - then\nturn left at the tree").is_empty(), "lines without a pair each are not a table")
 
 
 ## Touches go through the root viewport like real ones, so the HUD gets first pick.
@@ -478,6 +549,14 @@ func test_editor_places_moves_and_deletes() -> void:
 	await _frames(2)
 	check(editor.inspector.get_child_count() > 0, "the inspector shows the tree")
 
+	# A ray aimed at the tree's crown from the side, whose ground point is
+	# far behind the tree, still picks the tree.
+	var tree_key := "prop:%d" % (editor._place()["props"].size() - 1)
+	var crown: Vector3 = editor._world_bounds(editor.place_node.get_meta("entities")[tree_key]).get_center()
+	var from := crown + Vector3(0, 0.5, 10)
+	check(editor._pick_ray(from, (crown - from).normalized()) == tree_key, "a ray at the tree's crown picks the tree")
+	check(editor._pick_ray(Vector3(50, 10, 50), Vector3.UP) == "", "a ray at the sky picks nothing")
+
 	editor._click(Vector2(-2.0, -0.5), false)
 	check(editor.selected == {"kind": "character", "id": "mayor"}, "clicking the mayor selects her")
 	editor._drag_to(Vector2(-4.0, 1.0))
@@ -496,6 +575,108 @@ func test_editor_places_moves_and_deletes() -> void:
 	await _frames(1)
 	check(editor.place_id == "library", "selecting an item shows its place")
 	check(editor.dirty, "edits mark the story unsaved")
+	editor.queue_free()
+	await _frames(1)
+
+
+func test_editor_step_dropdowns() -> void:
+	var editor = StoryEditor.new()
+	root.add_child(editor)
+	editor.load_story(sample(), SAMPLE)
+	await _frames(2)
+	var labels: Array = editor._fact_options("").map(func(o): return o[1])
+	check(labels.has("step: Learned cycle"), "conditions list steps by name")
+	check(labels.has("Cloud notebook"), "and items by name")
+	check(not labels.any(func(l): return "the fact" in l), "no raw fact names")
+	var odd: Array = editor._step_options("ghost").map(func(o): return o[1])
+	check(odd.has("(unknown: ghost)"), "an unknown value still shows")
+	var choice: Dictionary = StoryData.find(editor.story, "characters", "mayor")["lines"][0]["choices"][0]
+	var id: String = editor._new_step("Finds the key", choice, "sets")
+	check(editor.story["steps"][-1] == {"id": id, "name": "Finds the key"}, "+ New step adds a named step")
+	check(choice["sets"] == id, "and links it where it was made")
+	editor.undo()
+	check(StoryData.find(editor.story, "steps", id).is_empty(), "adding a step undoes in one go")
+	check(StoryData.find(editor.story, "characters", "mayor")["lines"][0]["choices"][0]["sets"] == "quest", "including the link")
+	editor.queue_free()
+	await _frames(1)
+
+
+func test_editor_steps_panel() -> void:
+	var editor = StoryEditor.new()
+	root.add_child(editor)
+	editor.load_story(sample(), SAMPLE)
+	editor._select("steps", "")
+	await _frames(2)
+	check(editor.inspector.get_child_count() > 0, "the steps panel builds")
+	var first: String = editor.story["steps"][0]["id"]
+	editor._move_step(0, 1)
+	check(editor.story["steps"][1]["id"] == first, "steps can be moved down")
+	editor._move_step(0, -1)
+	check(editor.story["steps"][1]["id"] == first, "moving past the top does nothing")
+	editor.undo()
+	check(editor.story["steps"][0]["id"] == first, "moving undoes")
+	editor.queue_free()
+	await _frames(1)
+
+
+func test_editor_rename_step_keeps_links() -> void:
+	var editor = StoryEditor.new()
+	root.add_child(editor)
+	editor.load_story(sample(), SAMPLE)
+	await _frames(1)
+	editor._rename_step("learned_cycle", "Knows the water cycle")
+	check(StoryData.step_name(editor.story, "learned_cycle") == "Knows the water cycle", "the step is renamed")
+	var uses := StoryData.step_uses(editor.story, "learned_cycle")
+	check(uses["sets"].size() == 1 and uses["requires"].size() == 2, "renaming keeps every link")
+	editor.queue_free()
+	await _frames(1)
+
+
+func test_editor_delete_step_and_undo() -> void:
+	var editor = StoryEditor.new()
+	root.add_child(editor)
+	editor.load_story(sample(), SAMPLE)
+	await _frames(1)
+	editor._remove_step("learned_cycle")
+	check(StoryData.find(editor.story, "steps", "learned_cycle").is_empty(), "removing deletes the step")
+	var uses := StoryData.step_uses(editor.story, "learned_cycle")
+	check(uses["sets"].is_empty() and uses["requires"].is_empty() and uses["unless"].is_empty(), "and clears its links")
+	editor.undo()
+	check(not StoryData.find(editor.story, "steps", "learned_cycle").is_empty(), "undo brings it back")
+	check(StoryData.step_uses(editor.story, "learned_cycle")["requires"].size() == 2, "with its links")
+	editor.queue_free()
+	await _frames(1)
+
+
+func test_editor_undo_keeps_steps_panel() -> void:
+	var editor = StoryEditor.new()
+	root.add_child(editor)
+	editor.load_story(sample(), SAMPLE)
+	await _frames(1)
+	editor._select("steps", "learned_cycle")
+	editor._remove_step("learned_cycle")
+	editor.undo()
+	check(editor.selected == {"kind": "steps", "id": "learned_cycle"}, "undo keeps the steps panel open")
+	var id: String = editor._new_step("Brand new")
+	editor._select("steps", id)
+	editor.undo()
+	check(editor.selected == {"kind": "steps", "id": ""}, "undoing a step's creation unhighlights it")
+	editor.queue_free()
+	await _frames(1)
+
+
+func test_editor_new_step_after_undo_is_dropped() -> void:
+	var editor = StoryEditor.new()
+	root.add_child(editor)
+	editor.load_story(sample(), SAMPLE)
+	await _frames(1)
+	editor._rename_step("quest", "Takes the job")
+	var opened: Dictionary = editor.story
+	var choice: Dictionary = StoryData.find(editor.story, "characters", "mayor")["lines"][0]["choices"][0]
+	editor.undo()  # the story is swapped while the name dialog is open
+	var count: int = editor.story["steps"].size()
+	editor._finish_new_step(opened, "Finds the key", choice, "sets")
+	check(editor.story["steps"].size() == count, "a stale new-step dialog adds nothing")
 	editor.queue_free()
 	await _frames(1)
 
@@ -527,6 +708,14 @@ func test_editor_undo_and_redo() -> void:
 	editor.redo()
 	check(editor._place()["props"].size() == props_before + 1, "Redo brings the tree back")
 	check(editor.dirty, "undo and redo mark the story unsaved")
+
+	# A ray aimed at the tree's crown from the side, whose ground point is
+	# far behind the tree, still picks the tree.
+	var tree_key := "prop:%d" % (editor._place()["props"].size() - 1)
+	var crown: Vector3 = editor._world_bounds(editor.place_node.get_meta("entities")[tree_key]).get_center()
+	var from := crown + Vector3(0, 0.5, 10)
+	check(editor._pick_ray(from, (crown - from).normalized()) == tree_key, "a ray at the tree's crown picks the tree")
+	check(editor._pick_ray(Vector3(50, 10, 50), Vector3.UP) == "", "a ray at the sky picks nothing")
 
 	editor._click(Vector2(-2.0, -0.5), false)
 	var mayor_pos: Array = StoryData.find(editor.story, "characters", "mayor")["pos"].duplicate()

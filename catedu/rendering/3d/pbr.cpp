@@ -147,11 +147,13 @@ static bool can_share_batch(const ModelBatch &batch, const Model &model,
 
 void Renderer::render_model(const Model &model, Params params)
 {
-    ModelQueue &queue = model.texture.transparent ? transparent : solid;
+    bool see_through =
+        model.texture.transparent || params.color_mul.w < 1.0f;
+    ModelQueue &queue = see_through ? transparent : solid;
     ModelBatch *batch = nullptr;
 
     // Transparent models can only join the last batch, to keep their order.
-    size_t oldest = model.texture.transparent && queue.used ? queue.used - 1 : 0;
+    size_t oldest = see_through && queue.used ? queue.used - 1 : 0;
     for (size_t i = queue.used; i > oldest && !batch; i--)
     {
         if (can_share_batch(queue.batches[i - 1], model, params))

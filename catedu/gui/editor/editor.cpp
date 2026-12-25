@@ -1,6 +1,7 @@
 #include "editor.hpp"
 #include "catedu/core/storage/stack.hpp"
 #include "catedu/genobj/building.hpp"
+#include "catedu/genobj/bounds.hpp"
 #include "catedu/genobj/deleter.hpp"
 #include "catedu/genobj/render.hpp"
 #include "catedu/genobj/tree.hpp"
@@ -200,6 +201,10 @@ bool object_icon_button(UiPass &user, const char *name, SubEditor::Type type,
         GeneratedObject obj;
         switch (type)
         {
+        case SubEditor::Type::select:
+            obj = genmesh_generate_bounds({{-1, -1}, {2, 2}},
+                                          Color::hex(0x33AAFFFF));
+            break;
         case SubEditor::Type::deleter:
             obj = genmesh_generate_deleter();
             break;
@@ -300,6 +305,7 @@ void show_build_panel(UiPass &user, GuiEditor &editor, ResourceSpec &resources,
 
     Stack<ObjElement> elements = {};
 
+    elements.push({"Select", SubEditor::Type::select});
     elements.push({"Delete", SubEditor::Type::deleter});
 
     if (editor.dispatcher.world.first != editor.dispatcher.world.current)
@@ -698,6 +704,49 @@ static void show_subeditor_preset_toolbar(UiPass &user, SubEditor &sub_editor)
     }
 }
 
+// Shows what the select tool has selected, with actions for it.
+static void show_selection_toolbar(UiPass &user, GuiEditor &editor)
+{
+    EditSelect &sel = editor.sub_editor.edit_select;
+    Dispatcher &disp = editor.dispatcher;
+    Object *obj = sel.selected(disp);
+    if (!obj)
+    {
+        return;
+    }
+
+    begin_toolbar(user, "Selection", 1.0, 0.5);
+
+    char text[64];
+    snprintf(text, sizeof(text), "Selected: %s", object_type_name(obj->type));
+    label(user, text, {1.2, 1.2}, UiMakeBrush::make_solid(0xFFFFFFFF));
+
+    if (obj->type == Object::Type::npc || obj->type == Object::Type::item ||
+        obj->type == Object::Type::prop)
+    {
+        input(user, "selected_id_input", obj->id, sizeof(obj->id));
+    }
+
+    if (obj->type == Object::Type::building ||
+        obj->type == Object::Type::castle)
+    {
+        if (button(user, "Enter"))
+        {
+            sel.deselect();
+            disp.enter_place(obj);
+            disp.world.script->acquire_place_event(obj->place);
+        }
+    }
+
+    if (button(user, "Delete"))
+    {
+        disp.remove_object(obj);
+        sel.deselect();
+    }
+
+    end_toolbar(user);
+}
+
 void handle_shortcuts(GuiEditor &editor, Input &input, ResourceSpec &resources)
 {
     if (input.shortcut(MOD_CTRL, SAPP_KEYCODE_S))
@@ -725,6 +774,24 @@ void handle_shortcuts(GuiEditor &editor, Input &input, ResourceSpec &resources)
         editor.ui_state &&
         editor.ui_state->interaction_table.focused == NULL_ID)
     {
+        if (editor.sub_editor.type == SubEditor::Type::select)
+        {
+            EditSelect &sel = editor.sub_editor.edit_select;
+            if (input.k[SAPP_KEYCODE_ESCAPE].pressed)
+            {
+                sel.deselect();
+            }
+            if (input.k[SAPP_KEYCODE_DELETE].pressed ||
+                input.k[SAPP_KEYCODE_BACKSPACE].pressed)
+            {
+                if (Object *obj = sel.selected(editor.dispatcher))
+                {
+                    editor.dispatcher.remove_object(obj);
+                    sel.deselect();
+                }
+            }
+        }
+
         int cycle_step = (input.k[SAPP_KEYCODE_E].pressed ? 1 : 0) -
                          (input.k[SAPP_KEYCODE_Q].pressed ? 1 : 0);
         if (cycle_step != 0)
@@ -838,6 +905,10 @@ void show_editor_ui(GuiEditor &editor, UiPass &user, ResourceSpec &resources,
         if (editor.sub_mode == SubMode::build)
         {
             show_subeditor_preset_toolbar(user, editor.sub_editor);
+            if (editor.sub_editor.type == SubEditor::Type::select)
+            {
+                show_selection_toolbar(user, editor);
+            }
         }
     }
 
@@ -920,6 +991,9 @@ void SubEditor::update(Dispatcher &disp, Input &input, Camera &camera,
 {
     switch (type)
     {
+    case Type::select:
+        edit_select.update(disp, input, camera, viewport);
+        break;
     case Type::deleter:
         edit_delete.update(disp, input, camera, viewport);
         break;
@@ -1003,6 +1077,9 @@ void SubEditor::render(UiPass &user, Renderer &renderer, Dispatcher &disp,
     (void)user;
     switch (type)
     {
+    case Type::select:
+        edit_select.render(renderer, disp, gen_resources);
+        break;
     case Type::deleter:
         edit_delete.render(renderer, gen_resources);
         break;

@@ -78,7 +78,35 @@ static func normalized(story: Dictionary) -> Dictionary:
 	if find(s, "places", s["start_place"]).is_empty() and not s["places"].is_empty():
 		s["start_place"] = s["places"][0]["id"]
 	s["start_pos"] = _pos(s.get("start_pos"))
+	s["steps"] = _list(s.get("steps"))
+	for step in s["steps"]:
+		fill_step(step)
+	_add_missing_steps(s)
 	return s
+
+
+static func fill_step(step: Dictionary) -> void:
+	_text(step, "id")
+	_text(step, "name", humanize(step["id"]))
+
+
+## Gives every fact a choice sets its own step, so older stories get steps.
+## Conditions never create steps: one naming something missing stays a
+## problem to fix, not a new step.
+static func _add_missing_steps(s: Dictionary) -> void:
+	for character in s["characters"]:
+		for line in character["lines"]:
+			for choice in line["choices"]:
+				var id: String = choice["sets"]
+				if id == "" or not find(s, "items", id).is_empty() or not find(s, "steps", id).is_empty():
+					continue
+				s["steps"].append({"id": id, "name": humanize(id)})
+
+
+## "learned_cycle" -> "Learned cycle".
+static func humanize(id: String) -> String:
+	var words := id.replace("_", " ").strip_edges()
+	return words.capitalize().substr(0, 1) + words.substr(1) if words != "" else "Unnamed step"
 
 
 static func fill_place(place: Dictionary) -> void:
@@ -184,6 +212,45 @@ static func new_id(story: Dictionary, key: String, name: String) -> String:
 	return id
 
 
+## An ID for a new step or item, unique across both: play treats carried
+## items and completed steps alike, so they must never share an ID.
+static func new_fact_id(story: Dictionary, name: String) -> String:
+	var stem := slug(name)
+	var id := stem
+	var n := 2
+	while not find(story, "steps", id).is_empty() or not find(story, "items", id).is_empty():
+		id = "%s_%d" % [stem, n]
+		n += 1
+	return id
+
+
+## A step's name, or "" if there's no such step.
+static func step_name(story: Dictionary, id: String) -> String:
+	return find(story, "steps", id).get("name", "")
+
+
+## Where a step is used: which choices complete it ("sets"), and which lines
+## and choices need it ("requires") or hide once it's done ("unless"). Each
+## use is {character, line, choice}, with choice -1 for a line's own condition.
+static func step_uses(story: Dictionary, id: String) -> Dictionary:
+	var out := {"sets": [], "requires": [], "unless": []}
+	if id == "":
+		return out
+	for character in story["characters"]:
+		var lines: Array = character["lines"]
+		for i in lines.size():
+			var line: Dictionary = lines[i]
+			for key in ["requires", "unless"]:
+				if line[key] == id:
+					out[key].append({"character": character["id"], "line": i, "choice": -1})
+			var choices: Array = line["choices"]
+			for c in choices.size():
+				for key in ["sets", "requires", "unless"]:
+					if choices[c][key] == id:
+						out[key].append({"character": character["id"], "line": i, "choice": c})
+	return out
+
+
 ## Every fact a choice can set, sorted.
 static func flags(story: Dictionary) -> Array[String]:
 	var out: Array[String] = []
@@ -255,7 +322,7 @@ static func problems(story: Dictionary) -> Array[String]:
 				opens = true
 				for key in ["requires", "unless"]:
 					if line[key] != "" and not known.has(line[key]):
-						out.append("%s: nothing gives or sets \"%s\"." % [where, line[key]])
+						out.append(_missing(story, where, line[key]))
 			for choice in line["choices"]:
 				if choice["ending"] != "":
 					has_ending = true
@@ -264,15 +331,26 @@ static func problems(story: Dictionary) -> Array[String]:
 					out.append("%s: a choice goes to line %d, which doesn't exist." % [where, next + 1])
 				for key in ["requires", "unless"]:
 					if choice[key] != "" and not known.has(choice[key]):
-						out.append("%s: nothing gives or sets \"%s\"." % [where, choice[key]])
+						out.append(_missing(story, where, choice[key]))
 				for key in ["gives", "takes"]:
 					if choice[key] != "" and not item_ids.has(choice[key]):
 						out.append("%s: \"%s\" isn't an item." % [where, choice[key]])
 		if not opens:
 			out.append("%s has no line that can start a conversation." % who)
+	for step in story.get("steps", []):
+		var uses := step_uses(story, step["id"])
+		if uses["sets"].is_empty() and not (uses["requires"].is_empty() and uses["unless"].is_empty()):
+			out.append("Nothing completes the step “%s” yet." % step["name"])
 	if not has_ending:
 		out.append("No choice ends the story yet.")
 	return out
+
+
+static func _missing(story: Dictionary, where: String, id: String) -> String:
+	var name := step_name(story, id)
+	if name != "":
+		return "%s: nothing completes the step “%s”." % [where, name]
+	return "%s: nothing gives or sets \"%s\"." % [where, id]
 
 
 static func load_file(path: String) -> Dictionary:

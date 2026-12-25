@@ -19,6 +19,8 @@ const DRAFT_EVERY := 1.0
 const HISTORY := 100
 ## Edits to the same field closer together than this (in ms) undo as one step.
 const BURST_MS := 1000
+## The dropdown value that asks for a new step.
+const NEW_STEP := "+new"
 
 var story: Dictionary
 var path := ""
@@ -297,8 +299,16 @@ func _on_view_input(event: InputEvent) -> void:
 		view.grab_focus()
 		if event.pressed:
 			var point = _ground(event.position)
+			var hit := ""
+			if tool == "select":
+				hit = _pick_ray(rig.camera.project_ray_origin(event.position),
+						rig.camera.project_ray_normal(event.position))
 			if point != null:
-				_click(point, event.shift_pressed)
+				_click(point, event.shift_pressed, hit)
+			elif hit != "":
+				_select_key(hit)
+				dragging = hit
+				_drag_moved = false
 		elif dragging != "":
 			dragging = ""
 			if _drag_moved:
@@ -336,13 +346,15 @@ func _ground(screen: Vector2):
 	return Vector2(hit.x, hit.z)
 
 
-func _click(point: Vector2, keep_tool: bool) -> void:
+## `ray_hit` is what a ray from the camera hit, from `_pick_ray`; the Select
+## tool prefers it over the ground point.
+func _click(point: Vector2, keep_tool: bool, ray_hit := "") -> void:
 	var place := _place()
 	if place.is_empty():
 		return
 	var spot := [snappedf(point.x, GRID), snappedf(point.y, GRID)]
 	if tool == "select":
-		var hit := _pick(point)
+		var hit := ray_hit if ray_hit != "" else _pick(point)
 		if hit == "":
 			_select("place", place_id)
 		else:
@@ -371,7 +383,7 @@ func _click(point: Vector2, keep_tool: bool) -> void:
 			story["characters"].append(character)
 			key = "character:" + character["id"]
 		"item":
-			var item := {"id": StoryData.new_id(story, "items", "item"), "name": "New item",
+			var item := {"id": StoryData.new_fact_id(story, "item"), "name": "New item",
 					"place": place_id, "pos": spot}
 			StoryData.fill_item(item)
 			story["items"].append(item)
@@ -385,6 +397,46 @@ func _click(point: Vector2, keep_tool: bool) -> void:
 	_select_key(key)
 	if not keep_tool:
 		_set_tool("select")
+
+
+## The thing a ray first hits, as an entity key, or "". Tests the ray against
+## each entity's meshes, so clicking the top of a tall thing picks it rather
+## than whatever is on the ground behind it.
+func _pick_ray(from: Vector3, direction: Vector3) -> String:
+	var best := ""
+	var best_distance := INF
+	for key in place_node.get_meta("entities"):
+		var node: Node3D = place_node.get_meta("entities")[key]
+		var bounds = _world_bounds(node)
+		if bounds == null:
+			continue
+		var at = bounds.intersects_ray(from, direction)
+		if at == null:
+			# The ray starts inside the box.
+			if not bounds.has_point(from):
+				continue
+			at = from
+		var distance := from.distance_to(at)
+		if distance < best_distance:
+			best = key
+			best_distance = distance
+	return best
+
+
+## The world-space box around a node's meshes, or null if it has none. Leaves
+## out the selection ring.
+func _world_bounds(node: Node3D) -> Variant:
+	var bounds = null
+	var stack: Array[Node] = [node]
+	while not stack.is_empty():
+		var current: Node = stack.pop_back()
+		if current == _ring:
+			continue
+		if current is MeshInstance3D and current.is_visible_in_tree() and current.mesh:
+			var box: AABB = current.global_transform * current.get_aabb()
+			bounds = box if bounds == null else bounds.merge(box)
+		stack.append_array(current.get_children())
+	return bounds
 
 
 ## The thing under a ground point, as an entity key, or "".
@@ -590,7 +642,10 @@ func _restore(snapshot: Dictionary) -> void:
 		place_id = story["start_place"]
 		rig.position = Vector3.ZERO
 	var kind: String = selected["kind"]
-	var exists: bool = kind == "story" or (kind == "place" and selected["id"] == place_id) \
+	if kind == "steps" and StoryData.find(story, "steps", selected["id"]).is_empty():
+		selected["id"] = ""
+	var exists: bool = kind == "story" or kind == "steps" \
+			or (kind == "place" and selected["id"] == place_id) \
 			or not _entry(_selected_key()).is_empty()
 	if not exists:
 		selected = {"kind": "place", "id": place_id}
@@ -746,6 +801,7 @@ func _rebuild_outline() -> void:
 	_clear(outline)
 	_section(outline, "STORY")
 	outline.add_child(_list_button(story["title"], selected["kind"] == "story", func(): _select("story", "")))
+	outline.add_child(_list_button("Story steps", selected["kind"] == "steps", func(): _select("steps", "")))
 
 	_section(outline, "PLACES")
 	for place in story["places"]:
@@ -817,6 +873,8 @@ func _rebuild_inspector() -> void:
 			_inspect_character()
 		"item":
 			_inspect_item()
+		"steps":
+			_inspect_steps()
 
 
 func _inspect_story() -> void:
@@ -829,6 +887,102 @@ func _inspect_story() -> void:
 	_row("Goal, shown while playing", _line_edit(story["goal"], _setter(story, "goal")))
 	_row("Starting place", _option(_place_options(), story["start_place"], _setter(story, "start_place", true)))
 	inspector.add_child(_note("Use the Start point tool to choose where students begin.", "MutedLabel"))
+
+
+func _inspect_steps() -> void:
+	_header("Story steps")
+	inspector.add_child(_note("The story's steps in order. A choice completes a step; lines and choices can wait for a step or hide once it's done.", "MutedLabel"))
+	var steps: Array = story["steps"]
+	for i in steps.size():
+		inspector.add_child(_step_card(i))
+	inspector.add_child(_button("Add step", func(): _new_step("New step")))
+
+
+func _step_card(index: int) -> Control:
+	var step: Dictionary = story["steps"][index]
+	var id: String = step["id"]
+	var panel := PanelContainer.new()
+	panel.theme_type_variation = "LinePanel"
+	if selected["id"] == id:
+		var style := StyleBoxFlat.new()
+		style.bg_color = Color(SELECT_COLOR, 0.15)
+		style.border_color = SELECT_COLOR
+		style.set_border_width_all(2)
+		style.set_content_margin_all(8)
+		panel.add_theme_stylebox_override("panel", style)
+	var box := VBoxContainer.new()
+	panel.add_child(box)
+
+	var head := HBoxContainer.new()
+	box.add_child(head)
+	var name := _line_edit(step["name"], func(v): _rename_step(id, v))
+	name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(name)
+	head.add_child(_small_button("↑", func(): _move_step(index, -1)))
+	head.add_child(_small_button("↓", func(): _move_step(index, 1)))
+	head.add_child(_small_button("Delete", func(): _delete_step(id)))
+
+	var uses := StoryData.step_uses(story, id)
+	if uses["sets"].is_empty():
+		box.add_child(_note("Nothing completes this step yet", "WarningLabel"))
+	for group in [["sets", "Done when:"], ["requires", "Unlocks:"], ["unless", "Hides:"]]:
+		if uses[group[0]].is_empty():
+			continue
+		box.add_child(_note(group[1], "MutedLabel"))
+		for use in uses[group[0]]:
+			box.add_child(_small_button(_use_text(use), _go_to.bind("character", use["character"])))
+	return panel
+
+
+## "Mayor Lena: “I'll find out!”" for a step use from `StoryData.step_uses`.
+func _use_text(use: Dictionary) -> String:
+	var character := StoryData.find(story, "characters", use["character"])
+	var line: Dictionary = character["lines"][use["line"]]
+	var text: String = line["text"] if use["choice"] < 0 else line["choices"][use["choice"]]["text"]
+	if text.length() > 60:
+		text = text.substr(0, 57) + "..."
+	return "%s: “%s”" % [character["name"], text]
+
+
+func _rename_step(id: String, name: String) -> void:
+	var step := StoryData.find(story, "steps", id)
+	step["name"] = name
+	_changed(false, true, false, [step, "name"])
+
+
+func _move_step(index: int, delta: int) -> void:
+	var steps: Array = story["steps"]
+	var other := index + delta
+	if other < 0 or other >= steps.size():
+		return
+	var step = steps[index]
+	steps[index] = steps[other]
+	steps[other] = step
+	_changed(false, false, true)
+
+
+func _delete_step(id: String) -> void:
+	var uses := StoryData.step_uses(story, id)
+	var total: int = uses["sets"].size() + uses["requires"].size() + uses["unless"].size()
+	if total == 0:
+		_remove_step(id)
+	else:
+		_ask("%d lines and choices use this step. Remove it from them?" % total, _remove_step.bind(id))
+
+
+## Deletes a step and clears every field that names it.
+func _remove_step(id: String) -> void:
+	for character in story["characters"]:
+		for line in character["lines"]:
+			for key in ["requires", "unless"]:
+				if line[key] == id:
+					line[key] = ""
+			for choice in line["choices"]:
+				for key in ["sets", "requires", "unless"]:
+					if choice[key] == id:
+						choice[key] = ""
+	story["steps"].erase(StoryData.find(story, "steps", id))
+	_changed(false, true, true)
 
 
 func _inspect_place() -> void:
@@ -939,7 +1093,7 @@ func _inspect_character() -> void:
 	_row("Turn (degrees)", _spin(character["rot"], 0, 345, 15, _setter(character, "rot", true)))
 
 	_header("What they say")
-	inspector.add_child(_note("A conversation starts at the first line that can start one and whose conditions hold. Each choice can lead to another line, give or take an item, set a fact for later, or end the story.", "MutedLabel"))
+	inspector.add_child(_note("A conversation starts at the first line that can start one and whose conditions hold. Each choice can lead to another line, give or take an item, complete a story step, or end the story.", "MutedLabel"))
 	var lines: Array = character["lines"]
 	for i in lines.size():
 		inspector.add_child(_line_panel(character, i))
@@ -978,8 +1132,8 @@ func _line_panel(character: Dictionary, index: int) -> Control:
 		var when := GridContainer.new()
 		when.columns = 2
 		box.add_child(when)
-		_grid_row(when, "Only if they have", _option(_fact_options(), line["requires"], _setter(line, "requires", false, true)))
-		_grid_row(when, "Not if they have", _option(_fact_options(), line["unless"], _setter(line, "unless", false, true)))
+		_grid_row(when, "Only if they have", _step_field(line, "requires", _fact_options(line["requires"])))
+		_grid_row(when, "Not if they have", _step_field(line, "unless", _fact_options(line["unless"])))
 	box.add_child(_text_edit(line["text"], _setter(line, "text")))
 
 	var choices: Array = line["choices"]
@@ -1015,11 +1169,11 @@ func _choice_panel(lines: Array, choices: Array, index: int) -> Control:
 
 	var details := GridContainer.new()
 	details.columns = 2
-	_grid_row(details, "Only if they have", _option(_fact_options(), choice["requires"], _setter(choice, "requires", false, true)))
-	_grid_row(details, "Not if they have", _option(_fact_options(), choice["unless"], _setter(choice, "unless", false, true)))
+	_grid_row(details, "Only if they have", _step_field(choice, "requires", _fact_options(choice["requires"])))
+	_grid_row(details, "Not if they have", _step_field(choice, "unless", _fact_options(choice["unless"])))
 	_grid_row(details, "Gives", _option(_item_options(), choice["gives"], _setter(choice, "gives", false, true)))
 	_grid_row(details, "Takes", _option(_item_options(), choice["takes"], _setter(choice, "takes", false, true)))
-	_grid_row(details, "Sets the fact", _line_edit(choice["sets"], _setter(choice, "sets", false, true), "e.g. met_mayor"))
+	_grid_row(details, "Completes step", _step_field(choice, "sets", _step_options(choice["sets"])))
 	_grid_row(details, "Ends the story", _line_edit(choice["ending"], _setter(choice, "ending", false, true), "Ending text"))
 	var used := false
 	for key in StoryData.CHOICE_FIELDS:
@@ -1058,11 +1212,95 @@ func _item_options() -> Array:
 	return out
 
 
-func _fact_options() -> Array:
+## What a condition can name: items, then steps, by name.
+func _fact_options(current: String) -> Array:
 	var out := _item_options()
-	for flag in StoryData.flags(story):
-		out.append([flag, "the fact \"%s\"" % flag])
-	return out
+	for step in story["steps"]:
+		out.append([step["id"], "step: %s" % step["name"]])
+	return _with_unknown(out, current)
+
+
+## What a choice can complete: steps, by name.
+func _step_options(current: String) -> Array:
+	var out := [["", "(nothing)"]]
+	for step in story["steps"]:
+		out.append([step["id"], step["name"]])
+	return _with_unknown(out, current)
+
+
+## Adds "+ New step…", and keeps a value that matches nothing visible so it
+## isn't silently lost.
+func _with_unknown(options: Array, current: String) -> Array:
+	if current != "" and not options.any(func(o): return o[0] == current):
+		options.append([current, "(unknown: %s)" % current])
+	options.append([NEW_STEP, "+ New step…"])
+	return options
+
+
+## Adds a step named `name` and returns its ID. With `entry` and `key`, also
+## points that field at the new step, as one undo step.
+func _new_step(name: String, entry := {}, key := "") -> String:
+	var id := StoryData.new_fact_id(story, name)
+	story["steps"].append({"id": id, "name": name})
+	if key != "":
+		entry[key] = id
+	_changed(false, true, true)
+	return id
+
+
+## Creates the step a "+ New step…" dialog asked for, unless undo or redo
+## swapped the story while it was open: `entry` would then belong to the old
+## story and the link would be lost.
+func _finish_new_step(opened: Dictionary, name: String, entry: Dictionary, key: String) -> void:
+	if not is_same(opened, story):
+		_status("The story changed while naming the step, so it wasn't added.")
+		return
+	_new_step(name, entry, key)
+
+
+## A dropdown for a field naming a step (or item), with a link to the step.
+func _step_field(entry: Dictionary, key: String, options: Array) -> Control:
+	var row := HBoxContainer.new()
+	var option := _option(options, entry[key], func(value):
+		if value == NEW_STEP:
+			var opened := story
+			_ask_name("Name the new step, e.g. \"Learns about the water cycle\":", func(name):
+				_finish_new_step(opened, name, entry, key))
+			_inspector_pending = true
+		else:
+			entry[key] = value
+			_changed(false, true, false, [entry, key])
+	)
+	option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(option)
+	if StoryData.step_name(story, entry[key]) != "":
+		row.add_child(_small_button("→", func(): _select("steps", entry[key])))
+	return row
+
+
+## Asks for a name and calls `then` with it, unless it's left blank.
+func _ask_name(text: String, then: Callable) -> void:
+	var dialog := ConfirmationDialog.new()
+	dialog.title = "New step"
+	var box := VBoxContainer.new()
+	var note := Label.new()
+	note.text = text
+	box.add_child(note)
+	var field := LineEdit.new()
+	box.add_child(field)
+	dialog.add_child(box)
+	var done := func():
+		if field.text.strip_edges() != "":
+			then.call(field.text.strip_edges())
+		dialog.queue_free()
+	dialog.confirmed.connect(done)
+	field.text_submitted.connect(func(_t):
+		dialog.hide()
+		done.call())
+	dialog.canceled.connect(dialog.queue_free)
+	add_child(dialog)
+	dialog.popup_centered(Vector2i(420, 0))
+	field.grab_focus()
 
 
 # Widgets ---------------------------------------------------------------------
