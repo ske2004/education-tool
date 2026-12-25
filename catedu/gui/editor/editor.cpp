@@ -636,11 +636,10 @@ void show_editor_controls(UiPass &user, GuiEditor &editor,
                         {1, 1, 1, 1}, 1.1))
         {
             // TODO: Find a better way of handling playtest memory.
-            if (editor.playtest.closeup.globe)
+            if (Object *closeup = editor.playtest.closeup_object())
             {
-                Object &globe = *editor.playtest.closeup.globe;
                 editor.editor_camera.lockin(
-                    {globe.x, 0, globe.y},
+                    {closeup->x, 0, closeup->y},
                     editor.dispatcher.world.current->interior ? 180.0f : 0);
             }
             editor.playtesting = false;
@@ -902,8 +901,13 @@ void show_editor_ui(GuiEditor &editor, UiPass &user, ResourceSpec &resources,
 
     World &shown_world =
         editor.playtesting ? editor.playtest.world : editor.dispatcher.world;
+    GeneratedObject writing = {};
+    bool has_writing =
+        editor.playtesting && editor.playtest.write_on_board(writing);
     render_place(*place, renderer, resources, shown_world.time_of_day,
-                 editor.playtesting ? editor.playtest.closeup.globe : nullptr);
+                 editor.playtesting ? editor.playtest.closeup_object()
+                                    : nullptr,
+                 has_writing ? &writing : nullptr);
 
     renderer.end_pass();
 

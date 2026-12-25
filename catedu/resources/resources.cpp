@@ -37,6 +37,7 @@ const ModelProto model_protos[] = {
     {"lantern", "./assets/models/lantern.gltf"},
     {"desk", "./assets/models/desk.gltf"},
     {"blackboard", "./assets/models/blackboard.gltf"},
+    {"blackboard_drawing", "./assets/models/blackboard_drawing.gltf"},
     {"globe", "./assets/models/globe.gltf"},
     {"globe_ball", "./assets/models/globe_ball.gltf"},
     {"microscope", "./assets/models/microscope.gltf"},
@@ -63,7 +64,23 @@ const ModelProto model_protos[] = {
     {"hat_chef", "./assets/models/hat_chef.gltf"},
     {"sheep_body", "./assets/models/sheep_body.gltf"},
     {"sheep_head", "./assets/models/sheep_head.gltf"},
-    {"sheep_leg", "./assets/models/sheep_leg.gltf"}};
+    {"sheep_leg", "./assets/models/sheep_leg.gltf"},
+    {"chalk_0", "./assets/models/chalk_0.gltf"},
+    {"chalk_1", "./assets/models/chalk_1.gltf"},
+    {"chalk_2", "./assets/models/chalk_2.gltf"},
+    {"chalk_3", "./assets/models/chalk_3.gltf"},
+    {"chalk_4", "./assets/models/chalk_4.gltf"},
+    {"chalk_5", "./assets/models/chalk_5.gltf"},
+    {"chalk_6", "./assets/models/chalk_6.gltf"},
+    {"chalk_7", "./assets/models/chalk_7.gltf"},
+    {"chalk_8", "./assets/models/chalk_8.gltf"},
+    {"chalk_9", "./assets/models/chalk_9.gltf"},
+    {"chalk_plus", "./assets/models/chalk_plus.gltf"},
+    {"chalk_minus", "./assets/models/chalk_minus.gltf"},
+    {"chalk_times", "./assets/models/chalk_times.gltf"},
+    {"chalk_equals", "./assets/models/chalk_equals.gltf"},
+    {"chalk_question", "./assets/models/chalk_question.gltf"},
+    {"chalk_dot", "./assets/models/chalk_dot.gltf"}};
 
 ResourceSpec load_resource_spec()
 {

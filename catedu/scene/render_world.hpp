@@ -18,4 +18,5 @@ void emit_place_ground(GenSink sink, const GenResources &resources,
 // Characters around the `closeup` object aren't drawn, because they'd stand in
 // the way of a camera that looks at it from up close.
 void render_place(Place &place, Renderer &renderer, ResourceSpec &resources,
-                  float time_of_day, const Object *closeup = nullptr);
+                  float time_of_day, const Object *closeup = nullptr,
+                  const GeneratedObject *writing = nullptr);

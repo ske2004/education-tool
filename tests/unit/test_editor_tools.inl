@@ -7,6 +7,7 @@
 #include "catedu/gui/editor/edit_line.hpp"
 #include "catedu/gui/editor/playtest.hpp"
 #include "catedu/scene/navigation.hpp"
+#include "catedu/genobj/chalk.hpp"
 #include "catedu/genobj/prop.hpp"
 #include "catedu/resources/resources.hpp"
 #include "catedu/scene/sample_world.hpp"
@@ -1725,4 +1726,144 @@ TEST(Collisions, NobodyWalksIntoThingsInTheSampleTown)
     CHECK(walked > 100);
     CHECK_EQ(deepest, 0.0f);
     disp.destroy();
+}
+
+TEST(MathLesson, QuestionsAreFairAndFitOnTheBoard)
+{
+    for (int kind = 0; kind < SUM_KIND_COUNT; kind++)
+    {
+        for (unsigned seed = 0; seed < 300; seed++)
+        {
+            MathLesson lesson = MathLesson::create(seed);
+            lesson.start((SumKind)kind);
+            CHECK(lesson.stage == MathLesson::Stage::example);
+            lesson.next();
+
+            for (int i = 0; i < LESSON_QUESTIONS; i++)
+            {
+                CHECK_EQ(lesson.question, i);
+                int right = 0;
+                for (int c = 0; c < LESSON_CHOICES; c++)
+                {
+                    right += lesson.choices[c] == lesson.sum.answer();
+                    CHECK(lesson.choices[c] >= 0);
+                    CHECK(c == 0 || lesson.choices[c] > lesson.choices[c - 1]);
+                }
+                CHECK_EQ(right, 1);
+                for (int j = 0; j < i; j++)
+                {
+                    CHECK(lesson.asked[j].a != lesson.sum.a ||
+                          lesson.asked[j].b != lesson.sum.b);
+                }
+
+                lesson.dots = true;
+                for (int c = 0; c < LESSON_CHOICES && !lesson.solved; c++)
+                {
+                    lesson.pick(c);
+                }
+                CHECK(lesson.solved);
+
+                GeneratedObject writing = genmesh_generate_lesson(lesson);
+                for (size_t part = 0; part < writing.num_components; part++)
+                {
+                    const GeneratedObjectComponent &component =
+                        writing.components[part];
+                    // The board without its frame, and above the tray
+                    CHECK(fabsf(component.position.x) < 0.42f);
+                    CHECK(component.position.y > 0.57f);
+                    CHECK(component.position.y < 1.15f);
+                }
+                lesson.next();
+            }
+            CHECK(lesson.stage == MathLesson::Stage::finished);
+        }
+    }
+}
+
+TEST(MathLesson, DotsAddUpToTheSum)
+{
+    auto count = [](const MathLesson &lesson, const char *model) {
+        GeneratedObject writing = genmesh_generate_lesson(lesson);
+        int result = 0;
+        for (size_t i = 0; i < writing.num_components; i++)
+        {
+            result += strcmp(writing.components[i].model, model) == 0;
+        }
+        return result;
+    };
+
+    MathLesson lesson = MathLesson::create(1);
+    lesson.start(SumKind::add); // 3 + 2
+    CHECK_EQ(count(lesson, "chalk_dot"), 5);
+    lesson.start(SumKind::subtract); // 5 - 2
+    CHECK_EQ(count(lesson, "chalk_dot") - count(lesson, "chalk_times"), 3);
+    lesson.start(SumKind::multiply); // 3 * 4
+    CHECK_EQ(count(lesson, "chalk_dot"), 12);
+
+    // The biggest one still fits in an object.
+    lesson.sum = {SumKind::multiply, 10, 10};
+    CHECK_EQ(count(lesson, "chalk_dot"), 100);
+}
+
+TEST(MathLesson, WrongAnswersGiveHelpAndCostTheFirstTry)
+{
+    MathLesson lesson = MathLesson::create(7);
+    lesson.start(SumKind::add);
+    lesson.next();
+    int right = 0;
+    while (lesson.choices[right] != lesson.sum.answer())
+    {
+        right++;
+    }
+
+    lesson.next(); // Does nothing until it's answered
+    CHECK_EQ(lesson.question, 0);
+    CHECK_FALSE(lesson.dots);
+    lesson.pick((right + 1) % LESSON_CHOICES);
+    CHECK_FALSE(lesson.solved);
+    CHECK(lesson.dots);
+    lesson.pick(right);
+    CHECK(lesson.solved);
+    CHECK_EQ(lesson.first_tries, 0);
+
+    for (int i = 1; i < LESSON_QUESTIONS; i++)
+    {
+        lesson.next();
+        for (int c = 0; c < LESSON_CHOICES; c++)
+        {
+            if (lesson.choices[c] == lesson.sum.answer())
+            {
+                lesson.pick(c);
+                break;
+            }
+        }
+    }
+    lesson.next();
+    CHECK(lesson.stage == MathLesson::Stage::finished);
+    CHECK_EQ(lesson.first_tries, LESSON_QUESTIONS - 1);
+}
+
+TEST(Playtest, BlackboardStartsALesson)
+{
+    World world = World::create();
+    world.first->place_object({Object::Type::player, 0, 0, 0});
+    Object prop = {Object::Type::prop, 0, 2, 0};
+    strcpy(prop.id, "blackboard");
+    world.first->place_object(prop);
+
+    Playtest playtest = Playtest::create(world);
+    playtest.current = nullptr;
+    GuiTransition transition = GuiTransition::create();
+    Input input = {};
+    input.k[SAPP_KEYCODE_E].pressed = true;
+    playtest.simulate(input, transition, 1);
+    REQUIRE_TRUE(playtest.closeup_object() != nullptr);
+    CHECK_STREQ(playtest.closeup_object()->id, "blackboard");
+
+    // The drawing stays until the lesson starts.
+    GeneratedObject writing = {};
+    CHECK_FALSE(playtest.write_on_board(writing));
+    playtest.board_closeup.lesson.start(SumKind::add);
+    CHECK(playtest.write_on_board(writing));
+    playtest.destroy();
 }

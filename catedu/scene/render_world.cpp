@@ -173,7 +173,8 @@ static bool blocks_closeup(const Object &object, const Object &closeup)
 }
 
 void render_place(Place &place, Renderer &renderer, ResourceSpec &resources,
-                  float time_of_day, const Object *closeup)
+                  float time_of_day, const Object *closeup,
+                  const GeneratedObject *writing)
 {
     GenResources gen_resources = get_genres(resources);
     GenRenderSink render = {&renderer, time_of_day};
@@ -184,6 +185,17 @@ void render_place(Place &place, Renderer &renderer, ResourceSpec &resources,
     {
         if (closeup && blocks_closeup(object, *closeup))
         {
+            continue;
+        }
+        if (writing && &object == closeup)
+        {
+            // It's written on the side that the camera is on.
+            Matrix4 matrix = place_object_matrix(object);
+            genobj_emit_prop(render_closeup.sink(), gen_resources, object.id,
+                             matrix, object.spin, true);
+            genobj_emit_object(
+                render_closeup.sink(), gen_resources, *writing,
+                matrix * Matrix4::rotate_y(place.interior ? MATH_PI : 0));
             continue;
         }
         GenRenderSink &sink = &object == closeup ? render_closeup : render;

@@ -24,7 +24,8 @@ const PropModel PROP_MODELS[] = {
     {"bookshelf", 0, nullptr, nullptr, {-0.47f, -0.17f, 0.94f, 0.34f}},
     {"lantern", 0, "lantern_glow", nullptr, {-0.13f, -0.13f, 0.26f, 0.26f}},
     {"desk", 0, nullptr, nullptr, {-0.45f, -0.25f, 0.9f, 0.5f}},
-    {"blackboard", 0, nullptr, nullptr, {-0.49f, -0.21f, 0.98f, 0.42f}},
+    {"blackboard", 0, nullptr, nullptr, {-0.49f, -0.21f, 0.98f, 0.42f},
+     "blackboard_drawing"},
     {"microscope", 0, nullptr, nullptr, {-0.35f, -0.23f, 0.7f, 0.46f}},
     {"globe", 0, nullptr, "globe_ball", {-0.27f, -0.27f, 0.54f, 0.54f}},
 };

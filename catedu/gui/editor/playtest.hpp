@@ -4,6 +4,7 @@
 #include "catedu/scene/physics.hpp"
 #include "catedu/scene/world.hpp"
 #include "catedu/scene/inventory.hpp"
+#include "catedu/scene/math_lesson.hpp"
 #include "catedu/ui/user.hpp"
 #include <catedu/sys/input.hpp>
 #include <set>
@@ -46,6 +47,14 @@ struct GlobeCloseup
     unsigned visited;
 };
 
+// The player having a math lesson at a blackboard
+struct BoardCloseup
+{
+    // Null when the player isn't at one.
+    Object *board;
+    MathLesson lesson;
+};
+
 struct Playtest
 {
     TableId player;
@@ -66,6 +75,7 @@ struct Playtest
     bool jump_pending = false;
 
     GlobeCloseup closeup = {};
+    BoardCloseup board_closeup = {};
 
     // Whole coordinates where a character would be inside something solid.
     std::set<std::pair<int, int>> blocked;
@@ -92,6 +102,14 @@ struct Playtest
 
     // The closest object the player can use with E, or null.
     Object *find_interactable();
+
+    // The object the player looks at from up close, or null.
+    Object *closeup_object() const;
+
+    void look_at_board(Object *board);
+    void show_board(UiPass &user, Input &input, EditorCamera &camera);
+    // Returns false when the board keeps its drawing.
+    bool write_on_board(GeneratedObject &writing) const;
 
     void look_at_globe(Object *globe);
     // Spins the globe that the player looks at. It lands on a continent they

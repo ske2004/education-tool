@@ -19,6 +19,7 @@ struct GeneratedObjectComponent
     // Drawn with this model at `position` when set, and not as a box.
     const char *model;
     Vector3 position;
+    float scale;
 };
 
 struct GeneratedObject
@@ -30,7 +31,7 @@ struct GeneratedObject
     void push_colored_box(Box3 box, Color color, bool shaded = false);
     void push_window_box(Box3 box);
     void push_model(const char *model, Vector3 position,
-                    Color color = Color::hex(0xFFFFFFFF));
+                    Color color = Color::hex(0xFFFFFFFF), float scale = 1);
     // Swings the last component forward, to +Z when it hangs down from the pivot.
     void swing_last(Vector3 pivot, float angle);
 };

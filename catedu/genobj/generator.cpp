@@ -28,11 +28,12 @@ void GeneratedObject::push_window_box(Box3 box)
 }
 
 void GeneratedObject::push_model(const char *model, Vector3 position,
-                                 Color color)
+                                 Color color, float scale)
 {
     GeneratedObjectComponent component = {};
     component.model = model;
     component.position = position;
+    component.scale = scale;
     component.color = color;
 
     push(component);

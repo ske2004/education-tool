@@ -1,5 +1,6 @@
 #include "playtest.hpp"
 #include "catedu/core/storage/table.hpp"
+#include "catedu/genobj/chalk.hpp"
 #include "catedu/genobj/prop.hpp"
 #include "catedu/gui/transition/transition.hpp"
 #include "catedu/scene/navigation.hpp"
@@ -10,6 +11,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <random>
 #include <vector>
 #include <algorithm>
 
@@ -250,7 +252,7 @@ void Playtest::simulate(Input &input, GuiTransition &transition, int steps)
                            input.k[SAPP_KEYCODE_E].pressed;
     this->jump_pending |= input.k[SAPP_KEYCODE_SPACE].pressed;
 
-    for (int i = 0; i < steps && !this->current && !this->closeup.globe; i++)
+    for (int i = 0; i < steps && !this->current && !closeup_object(); i++)
     {
         step(input, transition);
         this->enter_pending = false;
@@ -467,7 +469,10 @@ void Playtest::step(Input &input, GuiTransition &transition)
                     world.player_inventory.add_item("Coin", "Earned from work.", 5);
                 }
             } else if (closest_interactable->type == Object::Type::prop) {
-                look_at_globe(closest_interactable);
+                if (strcmp(closest_interactable->id, "blackboard") == 0)
+                    look_at_board(closest_interactable);
+                else
+                    look_at_globe(closest_interactable);
             } else if (closest_interactable->type == Object::Type::npc) {
                 Vector2 to_npc = Vector2{closest_interactable->x,
                                          closest_interactable->y} -
@@ -499,7 +504,7 @@ void Playtest::step(Input &input, GuiTransition &transition)
                                  "Librarian: Our town sundial was calibrated in 1892 using solar noon!");
                     } else if (strcmp(id, "Teacher") == 0) {
                         snprintf(this->interaction_node.say, sizeof(this->interaction_node.say),
-                                 "Teacher: The globe leans because Earth's axis is tilted. That tilt gives us seasons! Give it a spin.");
+                                 "Teacher: The globe leans because Earth's axis is tilted. That tilt gives us seasons! Give it a spin, or try a math lesson at the blackboard.");
                     } else {
                         snprintf(this->interaction_node.say, sizeof(this->interaction_node.say),
                                  "%s: Hello traveler! Explore the buildings to learn more.", id);
@@ -595,7 +600,9 @@ Object *Playtest::find_interactable()
     {
         if (obj.type == Object::Type::building ||
             obj.type == Object::Type::tree || obj.type == Object::Type::npc ||
-            (obj.type == Object::Type::prop && strcmp(obj.id, "globe") == 0))
+            (obj.type == Object::Type::prop &&
+             (strcmp(obj.id, "globe") == 0 ||
+              strcmp(obj.id, "blackboard") == 0)))
         {
             float dist = vector2_length({obj.x - pos.x, obj.y - pos.y});
             if (dist < min_dist)
@@ -607,6 +614,210 @@ Object *Playtest::find_interactable()
     }
 
     return closest;
+}
+
+Object *Playtest::closeup_object() const
+{
+    return closeup.globe ? closeup.globe : board_closeup.board;
+}
+
+// Whether a key for walking was just pressed
+static bool walks_away(const Input &input)
+{
+    for (int key : {SAPP_KEYCODE_W, SAPP_KEYCODE_A, SAPP_KEYCODE_S,
+                    SAPP_KEYCODE_D, SAPP_KEYCODE_UP, SAPP_KEYCODE_DOWN,
+                    SAPP_KEYCODE_LEFT, SAPP_KEYCODE_RIGHT})
+    {
+        if (input.k[key].pressed)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+void Playtest::look_at_board(Object *board)
+{
+    this->board_closeup = {board, MathLesson::create(std::random_device{}())};
+}
+
+bool Playtest::write_on_board(GeneratedObject &writing) const
+{
+    if (!board_closeup.board ||
+        board_closeup.lesson.stage == MathLesson::Stage::picking)
+    {
+        return false;
+    }
+    writing = genmesh_generate_lesson(board_closeup.lesson);
+    return true;
+}
+
+static void describe_lesson(const MathLesson &lesson, char *text, size_t size)
+{
+    const Sum &sum = lesson.sum;
+    switch (lesson.stage)
+    {
+    case MathLesson::Stage::picking:
+        snprintf(text, size, "What would you like to practice?");
+        break;
+    case MathLesson::Stage::example:
+        switch (sum.kind)
+        {
+        case SumKind::add:
+            snprintf(text, size,
+                     "Adding puts groups together. %d dots and %d dots make %d "
+                     "dots.",
+                     sum.a, sum.b, sum.answer());
+            break;
+        case SumKind::subtract:
+            snprintf(text, size,
+                     "Taking away leaves less. Start with %d dots and cross out "
+                     "%d. There are %d left.",
+                     sum.a, sum.b, sum.answer());
+            break;
+        case SumKind::multiply:
+            snprintf(text, size,
+                     "Times means equal groups. %d rows with %d dots each make "
+                     "%d dots.",
+                     sum.a, sum.b, sum.answer());
+            break;
+        }
+        break;
+    case MathLesson::Stage::question:
+        if (lesson.solved)
+            snprintf(text, size, "Yes, it's %d!", sum.answer());
+        else if (lesson.wrong)
+            snprintf(text, size, "Not quite. %s",
+                     sum.kind == SumKind::subtract
+                         ? "Count the dots that aren't crossed out."
+                         : "Count all the dots and try again.");
+        else
+            snprintf(text, size, "What's the answer?");
+        break;
+    case MathLesson::Stage::finished:
+        snprintf(text, size, "%sYou got %d of %d right on the first try.",
+                 lesson.first_tries == LESSON_QUESTIONS ? "Perfect! "
+                                                        : "Well done! ",
+                 lesson.first_tries, LESSON_QUESTIONS);
+        break;
+    }
+}
+
+// A button that's big enough to be easy to hit when it only has a digit
+static bool answer_button(UiPass &user, const char *text, bool wrong)
+{
+    AutoLayoutElement el = {};
+    el.padding = {4, 18, 4, 18};
+    el.margin = {3, 3, 3, 3};
+    el.border = {1, 1, 1, 1};
+
+    begin_button_frame(user, text, el,
+                       wrong ? Vector4{1.0, 0.7, 0.7, 1.0}
+                             : Vector4{1.0, 1.0, 1.0, 1.0},
+                       0.5);
+    label(user, text, {2.2, 2.2});
+    return end_button_frame(user);
+}
+
+void Playtest::show_board(UiPass &user, Input &input, EditorCamera &camera)
+{
+    static const char *const KIND_NAMES[SUM_KIND_COUNT] = {
+        "Adding", "Taking away", "Times tables"};
+    MathLesson &lesson = this->board_closeup.lesson;
+    Object &board = *this->board_closeup.board;
+
+    float yaw = world.current->interior ? 180.0f : 0;
+    // Looks below the middle of the board, to leave room for the window.
+    Vector3 eye = Vector3{board.x, board.z + 0.67f, board.y} +
+                  Matrix4::rotate_y(-yaw * MATH_DEG_TO_RAD) *
+                      Vector3{0, 0, -1.5f};
+    camera.focus(eye, yaw, 0);
+
+    bool answering = lesson.stage == MathLesson::Stage::example ||
+                     lesson.stage == MathLesson::Stage::question;
+    // A stray key doesn't end a lesson that's under way.
+    bool leave = input.k[SAPP_KEYCODE_ESCAPE].pressed ||
+                 (!answering && walks_away(input));
+    bool next = input.k[SAPP_KEYCODE_E].pressed ||
+                input.k[SAPP_KEYCODE_ENTER].pressed;
+
+    char title[64] = "Math lesson";
+    if (lesson.stage == MathLesson::Stage::question)
+        snprintf(title, sizeof(title), "%s: question %d of %d",
+                 KIND_NAMES[(int)lesson.sum.kind], lesson.question + 1,
+                 LESSON_QUESTIONS);
+    else if (lesson.stage != MathLesson::Stage::picking)
+        snprintf(title, sizeof(title), "%s", KIND_NAMES[(int)lesson.sum.kind]);
+
+    char text[256];
+    describe_lesson(lesson, text, sizeof(text));
+
+    const Vector2 size = {560, 150};
+    WindowInfo info = {title, bottom_window_rect(user, size), true};
+    window(user, info, [&] {
+        AutoLayoutElement column = {};
+        column.width.type = AutoLayoutDimension::autom;
+        column.height.type = AutoLayoutDimension::autom;
+        column.layout.type = AutoLayout::column;
+        AutoLayoutElement row = column;
+        row.layout.type = AutoLayout::row;
+        const Vector4 green = {0.8, 1.0, 0.8, 1.0};
+
+        user.begin_generic(column, {}, {});
+        label_wrapped(user, text, size.x - 20, {1.5, 1.5});
+        user.begin_generic(row, {}, {});
+        if (!answering)
+        {
+            for (int i = 0; i < SUM_KIND_COUNT; i++)
+            {
+                if (button(user, KIND_NAMES[i]))
+                {
+                    lesson.start((SumKind)i);
+                }
+            }
+        }
+        else if (lesson.solved)
+        {
+            const char *label =
+                lesson.stage == MathLesson::Stage::example ? "Try it" : "Next";
+            if (button(user, label, green) || next)
+            {
+                lesson.next();
+            }
+        }
+        else
+        {
+            int picked = -1;
+            for (int i = 0; i < LESSON_CHOICES; i++)
+            {
+                char choice[16];
+                snprintf(choice, sizeof(choice), "%d", lesson.choices[i]);
+                // Wrong ones stay, so the others don't move under the mouse.
+                if (answer_button(user, choice, lesson.wrong & (1u << i)))
+                {
+                    picked = i;
+                }
+            }
+            user.end_generic();
+            user.begin_generic(row, {}, {});
+            if (!lesson.dots && button(user, "Show dots", green))
+            {
+                lesson.dots = true;
+            }
+            if (picked >= 0)
+            {
+                lesson.pick(picked);
+            }
+        }
+        leave |= button(user, "Step back");
+        user.end_generic();
+        user.end_generic();
+    });
+
+    if (leave)
+    {
+        this->board_closeup = {};
+    }
 }
 
 // How high above the horizon to look at the globe from, in degrees. The view of
@@ -715,13 +926,7 @@ void Playtest::show_globe(UiPass &user, Input &input, EditorCamera &camera)
                      : CONTINENTS[view.continent].fact);
     }
 
-    bool leave = input.k[SAPP_KEYCODE_ESCAPE].pressed;
-    for (int key : {SAPP_KEYCODE_W, SAPP_KEYCODE_A, SAPP_KEYCODE_S,
-                    SAPP_KEYCODE_D, SAPP_KEYCODE_UP, SAPP_KEYCODE_DOWN,
-                    SAPP_KEYCODE_LEFT, SAPP_KEYCODE_RIGHT})
-    {
-        leave |= input.k[key].pressed;
-    }
+    bool leave = input.k[SAPP_KEYCODE_ESCAPE].pressed || walks_away(input);
 
     if (input.k[SAPP_KEYCODE_E].pressed || input.k[SAPP_KEYCODE_ENTER].pressed)
     {
@@ -795,7 +1000,7 @@ void Playtest::update(UiPass &user, Input &input, EditorCamera &camera,
 {
     int steps = advance_clock(sapp_frame_duration());
 
-    if (this->current || this->closeup.globe)
+    if (this->current || closeup_object())
     {
         // The world waits, but characters come to a stop and face each other.
         for (int i = 0; i < steps; i++)
@@ -840,7 +1045,7 @@ void Playtest::update(UiPass &user, Input &input, EditorCamera &camera,
         label(user, "Controls: WASD/Arrows Move | Space Jump | E/Enter Interact",
               {0.9f, 0.9f}, UiMakeBrush::make_solid(0xAAAAAAFF));
 
-        if (this->player != NULL_ID && this->world.current && !this->closeup.globe)
+        if (this->player != NULL_ID && this->world.current && !closeup_object())
         {
             PhysicsBody &pbody = physics.bodies.get_assert(this->player);
             char context_hint[128] = "";
@@ -880,7 +1085,10 @@ void Playtest::update(UiPass &user, Input &input, EditorCamera &camera,
                     }
                     else if (closest_interactable->type == Object::Type::prop)
                     {
-                        snprintf(context_hint, sizeof(context_hint), "[E / Enter] Spin the globe");
+                        snprintf(context_hint, sizeof(context_hint), "%s",
+                                 strcmp(closest_interactable->id, "blackboard") == 0
+                                     ? "[E / Enter] Start a math lesson"
+                                     : "[E / Enter] Spin the globe");
                     }
                 }
             }
@@ -987,6 +1195,12 @@ void Playtest::update(UiPass &user, Input &input, EditorCamera &camera,
     {
         advance_globe(steps);
         show_globe(user, input, camera);
+        return;
+    }
+
+    if (this->board_closeup.board)
+    {
+        show_board(user, input, camera);
         return;
     }
 

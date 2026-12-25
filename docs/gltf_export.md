@@ -71,7 +71,8 @@ Programmatic export is available via `export_world_gltf` in
   material and merged into a single mesh node per color/material. Textures are
   embedded as PNGs. The glass of lamps is a separate mesh with an emissive
   material, which glows at any time of day. The ball of a globe is a separate
-  `globe_ball` node, which can be spun around its local Y axis. Object colors become `baseColorFactor`, converted from sRGB
+  `globe_ball` node, which can be spun around its local Y axis, and the drawing
+  on a blackboard is a separate `blackboard_drawing` node. Object colors become `baseColorFactor`, converted from sRGB
   to linear as glTF requires.
 
 ## Export Options

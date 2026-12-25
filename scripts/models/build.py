@@ -302,8 +302,9 @@ def check(path):
     high = [round(max(p[i] for p in positions), 3) for i in range(3)]
     require(
         abs(low[1]) < 0.001
-        or path.stem.endswith(("_glow", "_ball"))
-        or path.stem in BODY_PARTS,
+        or path.stem.endswith(("_glow", "_ball", "_drawing"))
+        or path.stem in BODY_PARTS
+        or path.stem in CHALK_SIGNS,
         f"doesn't rest on the ground: y starts at {low[1]}",
     )
     print(f"{path.stem}: {len(indices) // 3} triangles, from {low} to {high}")
@@ -453,7 +454,7 @@ def desk(b):
 
 
 def blackboard(b):
-    # Has the same drawing on both sides, see SIDES.
+    # Has a tray on both sides, see SIDES.
     b.box((0, 0.86, 0), (0.88, 0.66, 0.03), "board", bevel=0)
     for y in (0.51, 1.21):
         b.box((0, y, 0), (0.96, 0.05, 0.05), "wood")
@@ -467,6 +468,9 @@ def blackboard(b):
         b.box((-0.2 * side, 0.552, z), (0.07, 0.015, 0.015), "white", bevel=0)
         b.box((0.2 * side, 0.56, z), (0.1, 0.03, 0.04), "book_blue", bevel=0)
 
+
+def blackboard_drawing(b):
+    # What's on the board while nobody uses it, on both sides
     def chalk(*points):
         for (x0, y0), (x1, y1) in zip(points, points[1:]):
             for side in SIDES:
@@ -795,6 +799,67 @@ def sheep_leg(b):
     b.soft_box((0, -0.36, 0.01), (0.15, 0.08, 0.16), "ink", 0.02)
 
 
+# Chalk signs that the engine writes sums with, see catedu/genobj/chalk.cpp. Each
+# is centered on the origin, 0.16 tall, and looks right when seen from -Z.
+
+
+def chalk_arc(center, radius, start, end, steps=10):
+    """Points around a center, by angles that go counterclockwise from +X."""
+    points = []
+    for i in range(steps + 1):
+        angle = math.radians(start + (end - start) * i / steps)
+        points.append(
+            (center[0] + radius[0] * math.cos(angle),
+             center[1] + radius[1] * math.sin(angle))
+        )  # fmt: skip
+    return points
+
+
+CHALK_STROKES = {
+    "0": [chalk_arc((0, 0), (0.042, 0.08), 0, 360, 16)],
+    "1": [[(-0.03, 0.045), (0.005, 0.08), (0.005, -0.08)]],
+    "2": [chalk_arc((0, 0.038), (0.042, 0.042), 165, -35) + [(-0.045, -0.08), (0.045, -0.08)]],
+    "3": [chalk_arc((-0.002, 0.04), (0.04, 0.04), 150, -90)
+          + chalk_arc((-0.002, -0.04), (0.045, 0.04), 90, -150)],
+    "4": [[(0.022, -0.08), (0.022, 0.08), (-0.048, -0.03), (0.048, -0.03)]],
+    "5": [[(0.04, 0.08), (-0.032, 0.08), (-0.036, 0.01)]
+          + chalk_arc((-0.002, -0.03), (0.045, 0.05), 125, -145)],
+    "6": [[(0.028, 0.08), (-0.012, 0.045), (-0.038, 0)]
+          + chalk_arc((0, -0.034), (0.042, 0.046), 150, 510, 14)],
+    "7": [[(-0.044, 0.08), (0.044, 0.08), (-0.012, -0.08)]],
+    "8": [chalk_arc((0, 0.041), (0.035, 0.039), 0, 360, 14),
+          chalk_arc((0, -0.039), (0.043, 0.041), 0, 360, 14)],
+    "9": [chalk_arc((0, 0.034), (0.042, 0.046), 0, 360, 14),
+          [(0.042, 0.034), (0.034, -0.025), (0.01, -0.08)]],
+    "plus": [[(-0.04, 0), (0.04, 0)], [(0, 0.04), (0, -0.04)]],
+    "minus": [[(-0.04, 0), (0.04, 0)]],
+    "times": [[(-0.032, 0.032), (0.032, -0.032)], [(-0.032, -0.032), (0.032, 0.032)]],
+    "equals": [[(-0.04, 0.02), (0.04, 0.02)], [(-0.04, -0.02), (0.04, -0.02)]],
+    "question": [chalk_arc((0, 0.042), (0.036, 0.038), 170, -60) + [(0, -0.01), (0, -0.035)],
+                 [(0, -0.066), (0, -0.08)]],
+}  # fmt: skip
+
+
+def chalk_sign(strokes):
+    def build(b):
+        for stroke in strokes:
+            for start, end in zip(stroke, stroke[1:]):
+                # Arcs that continue each other share a point.
+                if math.dist(start, end) > 1e-6:
+                    b.tube((*start, 0), (*end, 0), 0.0075, "tint", sides=6)
+
+    return build
+
+
+def chalk_dot(b):
+    b.ball((0, 0, 0), (1, 1, 0.3), "tint", detail=3)
+
+
+CHALK_SIGNS = {
+    **{f"chalk_{name}": chalk_sign(strokes) for name, strokes in CHALK_STROKES.items()},
+    "chalk_dot": chalk_dot,
+}
+
 BODY_PARTS = {
     part.__name__: part
     for part in (
@@ -808,7 +873,7 @@ BODY_PARTS = {
 
 # A "_glow" model is the part of a prop that shines at night. The engine draws
 # it in the same place as the prop. "globe_ball" is the part of the globe that
-# turns.
+# turns, and "blackboard_drawing" is what sums replace on the blackboard.
 MODELS = {
     "bench": bench,
     "street_light": street_light,
@@ -821,10 +886,12 @@ MODELS = {
     "lantern_glow": lantern_glow,
     "desk": desk,
     "blackboard": blackboard,
+    "blackboard_drawing": blackboard_drawing,
     "globe": globe,
     "globe_ball": globe_ball,
     "microscope": microscope,
     **BODY_PARTS,
+    **CHALK_SIGNS,
 }
 
 # Models with a texture of their own
