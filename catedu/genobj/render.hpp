@@ -44,6 +44,10 @@ struct GenRenderSink
     GenSink sink();
 };
 
+// The direction the sunlight travels in. The sun rises at 6:00, is highest at
+// 12:00 and sets at 18:00. At night it's moonlight, which is highest at 0:00.
+Vector3 sun_light_direction(float time_of_day);
+
 void genobj_emit_object(GenSink sink, const GenResources &resources,
                         const GeneratedObject &object,
                         Matrix4 matrix = Matrix4::identity());

@@ -106,7 +106,7 @@ def target_build(p: CompileProperties):
     command += "&& lib/sokol-tools-bin/bin/osx/sokol-shdc --input catedu/shaders/amalgamation.glsl --output catedu/shaders.hxx --slang metal_macos "
     command += "&& cd bin "
     command += f"&& cmake -DCMAKE_BUILD_TYPE={mode_string} {test_string} .. "
-    command += "&& make "
+    command += f"&& make -j{os.cpu_count() or 4} "
     command += "&& cd .. "
     if p.prof:
       raise Exception("Profiling is not yet supported on macOS")

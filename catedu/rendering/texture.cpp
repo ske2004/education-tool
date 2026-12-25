@@ -49,6 +49,14 @@ Texture Texture::init(const char *png_path)
     Buffer data_buf = {data, size_t(width * height * 4)};
     Vector2 data_dims = {(float)width, (float)height};
     result.size = data_dims;
+    for (size_t i = 3; i < data_buf.size; i += 4)
+    {
+        if (data[i] < 255)
+        {
+            result.transparent = true;
+            break;
+        }
+    }
 
     init_sampler_tex(result.sysid_sampler, result.sysid_texture, data_dims,
                      data_buf);

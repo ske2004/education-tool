@@ -74,3 +74,32 @@ void main() {
 @end
 ////////////////////////////////////////////////////////////////////////////////
 @program ui_prog ui_vs ui_fs
+////////////////////////////////////////////////////////////////////////////////
+// Batched text, the vertices are already in clip space.
+@vs text_vs
+in vec2 position;
+in vec2 uv;
+in vec4 vertex_color;
+out vec2 frag_uv;
+out vec4 color;
+
+void main() {
+    gl_Position = vec4(position, 0.0, 1.0);
+    frag_uv = uv;
+    color = vertex_color;
+}
+@end
+////////////////////////////////////////////////////////////////////////////////
+@fs text_fs
+uniform texture2D image;
+uniform sampler image_sampler;
+in vec2 frag_uv;
+in vec4 color;
+out vec4 frag_color;
+
+void main() {
+    frag_color = texture(sampler2D(image, image_sampler), frag_uv) * color;
+}
+@end
+////////////////////////////////////////////////////////////////////////////////
+@program text_prog text_vs text_fs
