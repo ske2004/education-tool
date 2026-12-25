@@ -44,4 +44,5 @@ jobs:
       - name: unit tests
         run: python build.py test
       - name: build
+        if: ${{ !cancelled() }}
         run: python build.py build

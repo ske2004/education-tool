@@ -40,6 +40,8 @@ target_compile_definitions(${PROJECT_NAME} PUBLIC UMKA_STATIC UMKA_EXT_LIBS)
 set_property(TARGET ${PROJECT_NAME} PROPERTY CXX_STANDARD 17)
 
 if (WIN32)
+    # windows.h defines min and max as macros otherwise.
+    target_compile_definitions(${PROJECT_NAME} PUBLIC NOMINMAX)
     target_link_libraries(${PROJECT_NAME} PUBLIC d3d11 ws2_32 winmm)
 endif()
 
