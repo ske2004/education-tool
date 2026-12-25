@@ -364,3 +364,19 @@ TEST(GltfExport, MergedObjectMeshes)
     test_gltf_export_merged_object_meshes();
 }
 
+
+TEST(Lighting, SunIsHighestAtNoonAndNeverShinesFromBelow)
+{
+    CHECK(sun_light_direction(12.0f).y < -0.99f);
+    CHECK(sun_light_direction(0.0f).y < -0.99f);
+    CHECK(fabsf(sun_light_direction(6.0f).y) < 0.01f);
+    CHECK(fabsf(sun_light_direction(18.0f).y) < 0.01f);
+    // The sun crosses the sky, from one side to the other
+    CHECK(sun_light_direction(6.0f).x < -0.99f);
+    CHECK(sun_light_direction(18.0f).x > 0.99f);
+
+    for (float time = 0; time < 24.0f; time += 0.25f)
+    {
+        CHECK(sun_light_direction(time).y < 0.01f);
+    }
+}

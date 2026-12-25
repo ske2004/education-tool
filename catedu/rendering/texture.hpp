@@ -7,6 +7,8 @@ struct Texture
     sg_image sysid_texture;
     sg_sampler sysid_sampler;
     Vector2 size;
+    // Whether any pixel lets the things behind it show
+    bool transparent;
 
     bool if_crop;
     Rect crop;

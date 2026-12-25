@@ -1,24 +1,15 @@
+#!/bin/sh
+# Builds the web version into bin/wasm-out. The sources and compiler flags come
+# from CMakeLists.txt, like in every other build.
 set -e
-mkdir -p ./bin/wasm-out
-lib/sokol-tools-bin/bin/linux/sokol-shdc --input catedu/shaders/amalgamation.glsl --output catedu/shaders.hxx --slang glsl300es
-emcc -I.\
-  -Ilib\
-  -Ilib/umka/src\
-  -O3\
-  --preload-file assets\
-  --shell-file scripts/shell.html\
-  -sASYNCIFY=1\
-  -sSTACK_SIZE=8MB\
-  -sFULL_ES3\
-  -sTOTAL_MEMORY=64MB\
-  -s ALLOW_MEMORY_GROWTH=1\
-  -s EXPORTED_FUNCTIONS="['_malloc', '_calloc', '_free', '_main']"\
-  -s EXPORTED_RUNTIME_METHODS="['FS']"\
-  -lGL\
-  -lc\
-  -lm\
-  catedu/**/*.cpp\
-  catedu/**/**/*.cpp\
-  catedu/*.cpp\
-  lib/umka/src/*.c\
-  -o bin/wasm-out/index.html
+cd "$(dirname "$0")/.."
+
+case "$(uname -s)" in
+  Darwin) shdc=osx ;;
+  *) shdc=linux ;;
+esac
+
+mkdir -p bin/wasm-build bin/wasm-out
+lib/sokol-tools-bin/bin/$shdc/sokol-shdc --input catedu/shaders/amalgamation.glsl --output catedu/shaders.hxx --slang glsl300es
+emcmake cmake -S . -B bin/wasm-build -DCMAKE_BUILD_TYPE=Release -DENV_TYPE=NORMAL
+cmake --build bin/wasm-build -j"${JOBS:-4}"

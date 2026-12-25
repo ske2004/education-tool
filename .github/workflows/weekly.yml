@@ -13,7 +13,7 @@ jobs:
       - name: Set up emscripten
         uses: mymindstorm/setup-emsdk@v14
         with:
-          version: latest
+          version: 5.0.4
       - name: Checkout code
         uses: actions/checkout@v2
       - name: Initialize submodules/LFS

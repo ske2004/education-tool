@@ -12,6 +12,14 @@
 #include <vector>
 #include <algorithm>
 
+// The simulation's speeds are per step, so it runs at a fixed rate no matter
+// how fast the screen refreshes.
+#define STEPS_PER_SECOND 60
+// After a long stall the simulation slows down instead of catching up.
+#define MAX_STEPS_PER_FRAME 6
+// How long an in-game day takes
+#define DAY_LENGTH_MINUTES 10
+
 int show_say(UiPass &user, const char *msg)
 {
     const char *btns[] = {"Next", NULL};
@@ -183,202 +191,38 @@ void Playtest::destroy()
     world.destroy();
 }
 
-void Playtest::update(UiPass &user, Input &input, EditorCamera &camera,
-                      GuiTransition &transition)
+int Playtest::advance_clock(double frame_duration)
 {
-    // Advance time (1 in-game hour every 5 seconds)
-    this->world.time_of_day += (1.0f / (5.0f * 60.0f));
+    this->due_steps = std::min(
+        this->due_steps + (float)(frame_duration * STEPS_PER_SECOND),
+        (float)MAX_STEPS_PER_FRAME);
+    int steps = (int)this->due_steps;
+    this->due_steps -= steps;
+
+    this->world.time_of_day +=
+        steps * 24.0f / (DAY_LENGTH_MINUTES * 60.0f * STEPS_PER_SECOND);
     if (this->world.time_of_day >= 24.0f) this->world.time_of_day -= 24.0f;
 
-    // HUD overlay (time clock, location, controls, context hint, and inventory)
+    return steps;
+}
+
+void Playtest::simulate(Input &input, GuiTransition &transition, int steps)
+{
+    this->enter_pending |= input.k[SAPP_KEYCODE_ENTER].pressed ||
+                           input.k[SAPP_KEYCODE_E].pressed;
+    this->jump_pending |= input.k[SAPP_KEYCODE_SPACE].pressed;
+
+    for (int i = 0; i < steps && !this->current; i++)
     {
-        AutoLayoutElement hud = {};
-        hud.position = AutoLayoutPosition::absolute;
-        hud.offset = {16, 16};
-        hud.layout.type = AutoLayout::column;
-        hud.padding = {8, 12, 8, 12};
-        hud.border = {1, 1, 1, 1};
-        hud.width.type = AutoLayoutDimension::autom;
-        hud.height.type = AutoLayoutDimension::autom;
-
-        UiBrush bg = UiMakeBrush::make_plain_brush()
-                         .squircle(0.75f)
-                         .with_solid(0x000000AA)
-                         .build();
-        UiBrush border = UiMakeBrush::make_plain_brush()
-                             .squircle(0.75f)
-                             .with_solid(0xFFFFFF33)
-                             .build();
-
-        user.begin_generic(hud, bg, border);
-
-        char time_str[64];
-        int hours = ((int)floorf(this->world.time_of_day) % 24 + 24) % 24;
-        int minutes = ((int)floorf((this->world.time_of_day - floorf(this->world.time_of_day)) * 60.0f) % 60 + 60) % 60;
-        snprintf(time_str, sizeof(time_str), "Time: %02d:%02d", hours, minutes);
-        label(user, time_str, {1.2f, 1.2f}, UiMakeBrush::make_solid(0xFFFFFFFF));
-
-        const char *loc_str = (this->world.current && this->world.current->interior)
-                                  ? "Location: Interior"
-                                  : "Location: Greenville Outdoors";
-        label(user, loc_str, {1.0f, 1.0f}, UiMakeBrush::make_solid(0xAADDFFFF));
-
-        label(user, "Controls: WASD/Arrows Move | Space Jump | E/Enter Interact",
-              {0.9f, 0.9f}, UiMakeBrush::make_solid(0xAAAAAAFF));
-
-        if (this->player != NULL_ID && this->world.current)
-        {
-            PhysicsBody &pbody = physics.bodies.get_assert(this->player);
-            char context_hint[128] = "";
-            bool near_door = false;
-            for (auto [bid, b] : iter(physics.bodies))
-            {
-                if (bid != this->player && b.userdata && rect_vs_rect(pbody.area, b.area))
-                {
-                    near_door = true;
-                    break;
-                }
-            }
-
-            if (near_door)
-            {
-                snprintf(context_hint, sizeof(context_hint), "[E / Enter] Enter/Exit Door");
-            }
-            else
-            {
-                Object *closest_interactable = nullptr;
-                float min_dist = 5.0f;
-                for (auto &obj : iter(this->world.current->objects))
-                {
-                    if (obj.type == Object::Type::building ||
-                        obj.type == Object::Type::tree ||
-                        obj.type == Object::Type::npc)
-                    {
-                        float dist = vector2_length({obj.x - pbody.area.pos.x, obj.y - pbody.area.pos.y});
-                        if (dist < min_dist)
-                        {
-                            min_dist = dist;
-                            closest_interactable = &obj;
-                        }
-                    }
-                }
-
-                if (closest_interactable)
-                {
-                    if (closest_interactable->type == Object::Type::npc)
-                    {
-                        const char *npc_name = closest_interactable->id[0] != '\0'
-                                                   ? closest_interactable->id
-                                                   : "Villager";
-                        snprintf(context_hint, sizeof(context_hint), "[E / Enter] Talk to %s", npc_name);
-                    }
-                    else if (closest_interactable->type == Object::Type::tree)
-                    {
-                        snprintf(context_hint, sizeof(context_hint), "[E / Enter] Harvest Wood");
-                    }
-                    else if (closest_interactable->type == Object::Type::building)
-                    {
-                        snprintf(context_hint, sizeof(context_hint), "[E / Enter] Deliver Wood (+5 Coins)");
-                    }
-                }
-            }
-
-            if (context_hint[0] != '\0')
-            {
-                label(user, context_hint, {1.05f, 1.05f}, UiMakeBrush::make_solid(0x88FF88FF));
-            }
-        }
-
-        for (const auto &item : this->world.player_inventory.items)
-        {
-            char item_str[128];
-            snprintf(item_str, sizeof(item_str), "%s x%d", item.name.c_str(), item.amount);
-            label(user, item_str, {1.0f, 1.0f}, UiMakeBrush::make_solid(0xCCCCCCFF));
-        }
-
-        user.end_generic();
+        step(input, transition);
+        this->enter_pending = false;
+        this->jump_pending = false;
     }
+}
 
-    if (this->current)
-    {
-        ScriptNode *parent = this->current->parent;
-
-        switch (this->current->type)
-        {
-        case ScriptNode::Type::event:
-            this->current = this->current->next;
-            break;
-        case ScriptNode::Type::say:
-            if (show_say(user, this->current->say) == 0)
-            {
-                this->current = this->current->next;
-            }
-            break;
-        case ScriptNode::Type::yesno:
-            switch (show_yesno(user, this->current->yesno.question))
-            {
-            case 0:
-                this->current = this->current->yesno.yes;
-                break;
-            case 1:
-                this->current = this->current->yesno.no;
-                break;
-            }
-            break;
-        case ScriptNode::Type::teleport:
-            if (this->current->teleport.target)
-            {
-                switch_target = this->current->teleport.target;
-                transition.begin();
-                this->pending = this->current->next;
-                this->current = nullptr;
-            }
-            else
-            {
-                this->current = this->current->next;
-            }
-            break;
-        case ScriptNode::Type::give_item:
-            if (this->current->say[0] != '\0')
-            {
-                this->world.player_inventory.add_item(this->current->say,
-                                                      "Quest reward.", 1);
-            }
-            this->current = this->current->next;
-            break;
-        case ScriptNode::Type::check_item:
-            if (this->current->yesno.question[0] != '\0' &&
-                this->world.player_inventory.has_item(
-                    this->current->yesno.question, 1))
-            {
-                this->current = this->current->yesno.yes;
-            }
-            else
-            {
-                this->current = this->current->yesno.no;
-            }
-            break;
-        default:
-            assert(false);
-        }
-
-        while (!this->current && parent && parent->parent &&
-               (parent->parent->type == ScriptNode::Type::yesno ||
-                parent->parent->type == ScriptNode::Type::check_item))
-        {
-            this->current = parent->parent->next;
-            parent = parent->parent->parent;
-        }
-
-        return;
-    }
-
-    if (this->player == NULL_ID)
-    {
-        return;
-    }
-
-    bool enter = false;
+void Playtest::step(Input &input, GuiTransition &transition)
+{
+    bool enter = this->enter_pending;
     Vector2 movement = {0, 0};
 
     if (input.k[SAPP_KEYCODE_UP].held || input.k[SAPP_KEYCODE_W].held)
@@ -389,10 +233,8 @@ void Playtest::update(UiPass &user, Input &input, EditorCamera &camera,
         movement.x -= 1;
     if (input.k[SAPP_KEYCODE_RIGHT].held || input.k[SAPP_KEYCODE_D].held)
         movement.x += 1;
-    if (input.k[SAPP_KEYCODE_ENTER].pressed || input.k[SAPP_KEYCODE_E].pressed)
-        enter = true;
-        
-    if (input.k[SAPP_KEYCODE_SPACE].pressed && player_vz == 0.0f) {
+
+    if (this->jump_pending && player_vz == 0.0f) {
         player_vz = 0.2f;
     }
 
@@ -452,7 +294,7 @@ void Playtest::update(UiPass &user, Input &input, EditorCamera &camera,
             }
             
             if (npc.state == NpcState::working) {
-                npc.timer -= 1.0f / 60.0f;
+                npc.timer -= 1.0f / STEPS_PER_SECOND;
                 if (npc.timer <= 0) {
                     // Finished working, drop a coin!
                     Object item = {};
@@ -465,7 +307,7 @@ void Playtest::update(UiPass &user, Input &input, EditorCamera &camera,
                     npc.timer = 2.0f;
                 }
             } else if (npc.state == NpcState::wandering) {
-                npc.timer -= 1.0f / 60.0f;
+                npc.timer -= 1.0f / STEPS_PER_SECOND;
                 if (npc.timer <= 0) {
                     bool is_day = world.time_of_day >= 8.0f && world.time_of_day <= 18.0f;
                     
@@ -620,15 +462,6 @@ void Playtest::update(UiPass &user, Input &input, EditorCamera &camera,
                 obj.z = 0.0f;
                 player_vz = 0.0f;
             }
-
-            if (world.current->interior)
-            {
-                camera.follow({obj.x, 0, obj.y}, 180.0f);
-            }
-            else
-            {
-                camera.follow({obj.x, 0, obj.y}, 0);
-            }
         }
     }
 
@@ -637,6 +470,214 @@ void Playtest::update(UiPass &user, Input &input, EditorCamera &camera,
         PhysicsBody &b = physics.bodies.get_assert(npc.body);
         npc.obj->x = b.area.pos.x;
         npc.obj->y = b.area.pos.y;
+    }
+}
+
+void Playtest::update(UiPass &user, Input &input, EditorCamera &camera,
+                      GuiTransition &transition)
+{
+    int steps = advance_clock(sapp_frame_duration());
+
+    // HUD overlay (time clock, location, controls, context hint, and inventory)
+    {
+        AutoLayoutElement hud = {};
+        hud.position = AutoLayoutPosition::absolute;
+        hud.offset = {16, 16};
+        hud.layout.type = AutoLayout::column;
+        hud.padding = {8, 12, 8, 12};
+        hud.border = {1, 1, 1, 1};
+        hud.width.type = AutoLayoutDimension::autom;
+        hud.height.type = AutoLayoutDimension::autom;
+
+        UiBrush bg = UiMakeBrush::make_plain_brush()
+                         .squircle(0.75f)
+                         .with_solid(0x000000AA)
+                         .build();
+        UiBrush border = UiMakeBrush::make_plain_brush()
+                             .squircle(0.75f)
+                             .with_solid(0xFFFFFF33)
+                             .build();
+
+        user.begin_generic(hud, bg, border);
+
+        char time_str[64];
+        int hours = ((int)floorf(this->world.time_of_day) % 24 + 24) % 24;
+        int minutes = ((int)floorf((this->world.time_of_day - floorf(this->world.time_of_day)) * 60.0f) % 60 + 60) % 60;
+        snprintf(time_str, sizeof(time_str), "Time: %02d:%02d", hours, minutes);
+        label(user, time_str, {1.2f, 1.2f}, UiMakeBrush::make_solid(0xFFFFFFFF));
+
+        const char *loc_str = (this->world.current && this->world.current->interior)
+                                  ? "Location: Interior"
+                                  : "Location: Greenville Outdoors";
+        label(user, loc_str, {1.0f, 1.0f}, UiMakeBrush::make_solid(0xAADDFFFF));
+
+        label(user, "Controls: WASD/Arrows Move | Space Jump | E/Enter Interact",
+              {0.9f, 0.9f}, UiMakeBrush::make_solid(0xAAAAAAFF));
+
+        if (this->player != NULL_ID && this->world.current)
+        {
+            PhysicsBody &pbody = physics.bodies.get_assert(this->player);
+            char context_hint[128] = "";
+            bool near_door = false;
+            for (auto [bid, b] : iter(physics.bodies))
+            {
+                if (bid != this->player && b.userdata && rect_vs_rect(pbody.area, b.area))
+                {
+                    near_door = true;
+                    break;
+                }
+            }
+
+            if (near_door)
+            {
+                snprintf(context_hint, sizeof(context_hint), "[E / Enter] Enter/Exit Door");
+            }
+            else
+            {
+                Object *closest_interactable = nullptr;
+                float min_dist = 5.0f;
+                for (auto &obj : iter(this->world.current->objects))
+                {
+                    if (obj.type == Object::Type::building ||
+                        obj.type == Object::Type::tree ||
+                        obj.type == Object::Type::npc)
+                    {
+                        float dist = vector2_length({obj.x - pbody.area.pos.x, obj.y - pbody.area.pos.y});
+                        if (dist < min_dist)
+                        {
+                            min_dist = dist;
+                            closest_interactable = &obj;
+                        }
+                    }
+                }
+
+                if (closest_interactable)
+                {
+                    if (closest_interactable->type == Object::Type::npc)
+                    {
+                        const char *npc_name = closest_interactable->id[0] != '\0'
+                                                   ? closest_interactable->id
+                                                   : "Villager";
+                        snprintf(context_hint, sizeof(context_hint), "[E / Enter] Talk to %s", npc_name);
+                    }
+                    else if (closest_interactable->type == Object::Type::tree)
+                    {
+                        snprintf(context_hint, sizeof(context_hint), "[E / Enter] Harvest Wood");
+                    }
+                    else if (closest_interactable->type == Object::Type::building)
+                    {
+                        snprintf(context_hint, sizeof(context_hint), "[E / Enter] Deliver Wood (+5 Coins)");
+                    }
+                }
+            }
+
+            if (context_hint[0] != '\0')
+            {
+                label(user, context_hint, {1.05f, 1.05f}, UiMakeBrush::make_solid(0x88FF88FF));
+            }
+        }
+
+        for (const auto &item : this->world.player_inventory.items)
+        {
+            char item_str[128];
+            snprintf(item_str, sizeof(item_str), "%s x%d", item.name.c_str(), item.amount);
+            label(user, item_str, {1.0f, 1.0f}, UiMakeBrush::make_solid(0xCCCCCCFF));
+        }
+
+        user.end_generic();
+    }
+
+    if (this->current)
+    {
+        this->enter_pending = false;
+        this->jump_pending = false;
+
+        ScriptNode *parent = this->current->parent;
+
+        switch (this->current->type)
+        {
+        case ScriptNode::Type::event:
+            this->current = this->current->next;
+            break;
+        case ScriptNode::Type::say:
+            if (show_say(user, this->current->say) == 0)
+            {
+                this->current = this->current->next;
+            }
+            break;
+        case ScriptNode::Type::yesno:
+            switch (show_yesno(user, this->current->yesno.question))
+            {
+            case 0:
+                this->current = this->current->yesno.yes;
+                break;
+            case 1:
+                this->current = this->current->yesno.no;
+                break;
+            }
+            break;
+        case ScriptNode::Type::teleport:
+            if (this->current->teleport.target)
+            {
+                switch_target = this->current->teleport.target;
+                transition.begin();
+                this->pending = this->current->next;
+                this->current = nullptr;
+            }
+            else
+            {
+                this->current = this->current->next;
+            }
+            break;
+        case ScriptNode::Type::give_item:
+            if (this->current->say[0] != '\0')
+            {
+                this->world.player_inventory.add_item(this->current->say,
+                                                      "Quest reward.", 1);
+            }
+            this->current = this->current->next;
+            break;
+        case ScriptNode::Type::check_item:
+            if (this->current->yesno.question[0] != '\0' &&
+                this->world.player_inventory.has_item(
+                    this->current->yesno.question, 1))
+            {
+                this->current = this->current->yesno.yes;
+            }
+            else
+            {
+                this->current = this->current->yesno.no;
+            }
+            break;
+        default:
+            assert(false);
+        }
+
+        while (!this->current && parent && parent->parent &&
+               (parent->parent->type == ScriptNode::Type::yesno ||
+                parent->parent->type == ScriptNode::Type::check_item))
+        {
+            this->current = parent->parent->next;
+            parent = parent->parent->parent;
+        }
+
+        return;
+    }
+
+    if (this->player == NULL_ID)
+    {
+        return;
+    }
+
+    simulate(input, transition, steps);
+
+    for (auto &obj : iter(world.current->objects))
+    {
+        if (obj.type == Object::Type::player)
+        {
+            camera.follow({obj.x, 0, obj.y},
+                          world.current->interior ? 180.0f : 0);
+        }
     }
 
     if (transition.switching())

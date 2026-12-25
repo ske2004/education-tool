@@ -834,6 +834,47 @@ TEST(EditorRaycast, SkywardCameraDoesNotPlaceOrCrash)
     disp.destroy();
 }
 
+TEST(Navigation, WalkabilityMatchesTheObjectsOnEveryTile)
+{
+    Dispatcher disp = generate_sample_world();
+    Object *tree = nullptr;
+    for (auto &object : iter(disp.world.first->objects))
+    {
+        if (object.type == Object::Type::tree)
+        {
+            tree = &object;
+        }
+    }
+    CHECK(tree != nullptr);
+    Vector2i removed = {(int)tree->x, (int)tree->y};
+    CHECK_FALSE(is_walkable(disp.world.first, removed));
+    disp.world.first->remove_object(removed.x, removed.y);
+    CHECK_TRUE(is_walkable(disp.world.first, removed));
+
+    int blocked = 0;
+    for (auto &place : iter(disp.world.places))
+    {
+        for (int y = -40; y <= 40; y++)
+        {
+            for (int x = -40; x <= 40; x++)
+            {
+                Object *object = place.get_object_at(x, y);
+                bool blocks = object &&
+                              (object->type == Object::Type::building ||
+                               object->type == Object::Type::castle ||
+                               object->type == Object::Type::wall ||
+                               object->type == Object::Type::tree ||
+                               object->type == Object::Type::water);
+                blocked += blocks;
+                CHECK(is_walkable(&place, {x, y}) == !blocks);
+            }
+        }
+    }
+    CHECK(blocked > 100);
+
+    disp.destroy();
+}
+
 TEST(Navigation, CastleBlocksWalkabilityAndHighBuildingSafe)
 {
     Dispatcher disp = make_test_dispatcher();
@@ -1178,4 +1219,93 @@ TEST(SampleWorld, PopulatesNamedNpcsItemsPropsAndEducationalScript)
     }
 
     disp.destroy();
+}
+
+TEST(Physics, detect_collisions_reports_overlaps_closest_first)
+{
+    PhysicsWorld physics = {};
+    TableId far = physics.bodies.allocate({{1.5f, 0, 2, 2}, true, false});
+    physics.bodies.allocate({{50, 50, 2, 2}, true, false}); // No overlap
+    TableId mover = physics.bodies.allocate({{0, 0, 2, 2}, true, true});
+    TableId near = physics.bodies.allocate({{0.5f, 0, 2, 2}, true, false});
+
+    PhysicsManifolds manifolds = physics.detect_collisions();
+
+    TableId hits[2] = {};
+    int count = 0;
+    for (auto [id, manifold] : iter(manifolds.manifolds))
+    {
+        CHECK(manifold.first == mover);
+        if (count < 2)
+        {
+            hits[count] = manifold.second;
+        }
+        count++;
+    }
+
+    CHECK_EQ(count, 2);
+    CHECK(hits[0] == near);
+    CHECK(hits[1] == far);
+
+    manifolds.manifolds.deinit();
+    physics.bodies.deinit();
+}
+
+// Helper: hold a key in a playtest of an empty world for a number of frames
+static Playtest run_playtest(int key, int frames, double fps)
+{
+    World world = World::create();
+    world.first->place_object({Object::Type::player, 0, 0, 0});
+    Playtest playtest = Playtest::create(world);
+    playtest.current = nullptr;
+
+    GuiTransition transition = GuiTransition::create();
+    Input input = {};
+    input.k[key].held = true;
+    input.k[key].pressed = true;
+    for (int i = 0; i < frames; i++)
+    {
+        int steps = playtest.advance_clock(1.0 / fps);
+        playtest.simulate(input, transition, steps);
+        input.k[key].pressed = false;
+    }
+    return playtest;
+}
+
+TEST(Playtest, SpeedDoesNotDependOnFrameRate)
+{
+    for (int fps : {30, 60, 75, 120, 144, 240})
+    {
+        Playtest playtest = run_playtest(SAPP_KEYCODE_D, fps * 2, fps);
+        float x = playtest.physics.bodies.get_assert(playtest.player).area.pos.x;
+
+        // 120 steps of 0.2 tiles, give or take one step of rounding
+        CHECK(fabsf(x - 24.0f) < 0.21f);
+        // A day takes 10 minutes, so 2 seconds are 0.08 hours
+        CHECK(fabsf(playtest.world.time_of_day - 12.08f) < 0.002f);
+        playtest.destroy();
+    }
+}
+
+TEST(Playtest, JumpIsNotLostInFramesWithoutSteps)
+{
+    // At 240 FPS the first frame, where the key is pressed, has no step.
+    Playtest playtest = run_playtest(SAPP_KEYCODE_SPACE, 1, 240);
+    CHECK(playtest.jump_pending);
+    CHECK(playtest.player_vz == 0.0f);
+    playtest.destroy();
+
+    playtest = run_playtest(SAPP_KEYCODE_SPACE, 4, 240);
+    CHECK(!playtest.jump_pending);
+    CHECK(playtest.player_vz > 0.0f);
+    playtest.destroy();
+}
+
+TEST(Playtest, LongStallIsNotCaughtUp)
+{
+    Playtest playtest = run_playtest(SAPP_KEYCODE_D, 1, 0.1);
+    float x = playtest.physics.bodies.get_assert(playtest.player).area.pos.x;
+    CHECK(x > 0.0f);
+    CHECK(x < 1.3f);
+    playtest.destroy();
 }

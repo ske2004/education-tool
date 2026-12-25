@@ -1,5 +1,4 @@
 #include "font.hpp"
-#include "make_brush.hpp"
 #include "pass.hpp"
 #include "transform.hpp"
 #include <cstdio>
@@ -73,18 +72,6 @@ stbtt_packedchar *get_packed_char(UiFontRenderer *f, int chara)
     return &f->chunks[chara / 256]->packed_chars[chara % 256];
 }
 
-static Vector2 get_glyph_size(UiFontRenderer *f, int glyph)
-{
-    stbtt_packedchar *pc = get_packed_char(f, glyph);
-
-    if (pc)
-    {
-        return {float(pc->x1 - pc->x0), float(pc->y1 - pc->y0)};
-    }
-
-    return {0, 0};
-}
-
 UiFontRenderer UiFontRenderer::init(UiRenderingCore *core, UiFontDef def,
                                     float scale)
 {
@@ -115,32 +102,39 @@ UiFontRenderer UiFontRenderer::init(UiRenderingCore *core, UiFontDef def,
     return result;
 }
 
-void UiFontRenderer::render_glyph(UiRenderingPass *pass, Vector2 position,
-                                  int glyph, UiBrush brush, Vector2 scale)
+void UiFontRenderer::push_glyph(UiRenderingPass *pass, Vector2 position,
+                                int glyph, UiBrush brush, Vector2 scale)
 {
-    auto *packed_char = get_packed_char(this, glyph);
-    if (!packed_char)
+    auto *pc = get_packed_char(this, glyph);
+    if (!pc || pc->x0 == pc->x1 || pc->y0 == pc->y1)
     {
         return;
     }
 
-    Rect image_region = {{float(packed_char->x1), float(packed_char->y0)},
-                         {float(packed_char->x0) - float(packed_char->x1),
-                          float(packed_char->y1) - float(packed_char->y0)}};
+    UiRenderingCore *core = pass->core;
+    const Matrix4 &parent = pass->transformer.transforms.back().combinem_;
+    Vector2 screen = pass->transformer.screen_size;
+    float image_size = this->chunks[glyph / 256]->image_size;
 
-    auto new_brush = UiMakeBrush::make_image_brush(
-                         pass->core, this->chunks[glyph / 256]->image)
-                         .with_image_region(image_region)
-                         .with_gradient(brush.color_bottom, brush.color_top)
-                         .build();
+    auto corner = [&](int x, int y, Color color, Color filter) {
+        Vector3 point =
+            parent * Vector3{position.x + (x - pc->x0) * scale.x,
+                             -(position.y + (y - pc->y0) * scale.y), 0.0f};
+        UiTextVertex vertex = {};
+        vertex.position = {point.x / screen.x * 2.0f - 1.0f,
+                           point.y / screen.y * 2.0f + 1.0f};
+        vertex.uv = {x / image_size, y / image_size};
+        vertex.color = color.to_vector4() * filter.to_vector4();
+        return vertex;
+    };
 
-    UiTransform transform = {};
-    transform.base = {position, get_glyph_size(this, glyph)};
-    transform.scale = scale;
-
-    pass->push_transform(transform);
-    pass->core->render_object(new_brush);
-    pass->pop_transform();
+    UiFilter &filter = core->filter;
+    core->push_text_quad(
+        this->chunks[glyph / 256]->image,
+        {corner(pc->x0, pc->y0, brush.color_top, filter.color_top),
+         corner(pc->x1, pc->y0, brush.color_top, filter.color_top),
+         corner(pc->x1, pc->y1, brush.color_bottom, filter.color_bottom),
+         corner(pc->x0, pc->y1, brush.color_bottom, filter.color_bottom)});
 }
 
 static inline size_t utf8_fetch(uint32_t *out, const char *s_)
@@ -212,7 +206,7 @@ void UiFontRenderer::render_text_utf8(UiRenderingPass *pass, Vector2 position,
         stbtt_GetPackedQuad(chk->packed_chars, chk->image_size, chk->image_size,
                             chara % 256, &pos.x, &pos.y, &quad, false);
 
-        render_glyph(
+        push_glyph(
             pass,
             position +
                 Vector2{quad.x0, quad.y0 + this->ascent * this->scale} * scale,

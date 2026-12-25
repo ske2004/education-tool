@@ -24,6 +24,10 @@ struct Vector2iHash {
 } // namespace
 
 bool is_walkable(Place *place, Vector2i pos) {
+    // Everything that blocks the way claims its tiles, so most tiles don't need
+    // a search through all objects.
+    if (!place->space.is_region_claimed({pos.x, pos.y, 1, 1})) return true;
+
     Object *obj = place->get_object_at(pos.x, pos.y);
     if (!obj) return true;
     if (obj->type == Object::Type::building || 

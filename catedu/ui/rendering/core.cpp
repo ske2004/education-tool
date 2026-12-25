@@ -7,6 +7,7 @@
 #include <sokol/sokol_glue.h>
 
 #define DEFAULT_SAMPLE_COUNT 256
+#define TEXT_BATCH_MAX_QUADS 4096
 
 static UiImage generate_image_from_data(int width, int height, const void *data)
 {
@@ -58,6 +59,61 @@ UiBuffer generate_buffer(RenderGeo geo)
     return result;
 }
 
+static sg_buffer make_text_vertex_buffer(size_t size)
+{
+    sg_buffer_desc desc = {};
+    desc.size = size;
+    desc.usage = SG_USAGE_STREAM;
+    desc.label = "ui-text-buf";
+    return sg_make_buffer(desc);
+}
+
+static UiTextBatch make_text_batch()
+{
+    UiTextBatch result = {};
+
+    result.shader = sg_make_shader(text_prog_shader_desc(sg_query_backend()));
+
+    sg_pipeline_desc desc = {};
+    desc.layout.attrs[0].format = SG_VERTEXFORMAT_FLOAT2; // position
+    desc.layout.attrs[1].format = SG_VERTEXFORMAT_FLOAT2; // uv
+    desc.layout.attrs[2].format = SG_VERTEXFORMAT_FLOAT4; // color
+    desc.colors[0].blend.enabled = true;
+    desc.colors[0].blend.src_factor_rgb = SG_BLENDFACTOR_SRC_ALPHA;
+    desc.colors[0].blend.dst_factor_rgb = SG_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
+    desc.colors[0].blend.src_factor_alpha = SG_BLENDFACTOR_ONE;
+    desc.colors[0].blend.dst_factor_alpha = SG_BLENDFACTOR_ZERO;
+    desc.shader = result.shader;
+    desc.index_type = SG_INDEXTYPE_UINT16;
+    desc.cull_mode = SG_CULLMODE_NONE;
+    desc.depth.write_enabled = true;
+    desc.depth.pixel_format = SG_PIXELFORMAT_DEPTH_STENCIL;
+    desc.depth.compare = SG_COMPAREFUNC_ALWAYS;
+    desc.label = "ui-text-pipeline";
+    result.pipeline = sg_make_pipeline(desc);
+
+    // Every quad uses the same pattern of indices.
+    Stack<uint16_t> indices = {};
+    for (int i = 0; i < TEXT_BATCH_MAX_QUADS; i++)
+    {
+        for (int corner : {0, 1, 2, 0, 2, 3})
+        {
+            indices.push(i * 4 + corner);
+        }
+    }
+    sg_buffer_desc index_desc = {};
+    index_desc.type = SG_BUFFERTYPE_INDEXBUFFER;
+    index_desc.data = {indices.values, indices.count * sizeof(uint16_t)};
+    index_desc.label = "ui-text-buf-i";
+    result.index_buffer = sg_make_buffer(index_desc);
+    indices.deinit();
+
+    result.buffer_size = TEXT_BATCH_MAX_QUADS * 4 * sizeof(UiTextVertex);
+    result.vertex_buffer = make_text_vertex_buffer(result.buffer_size);
+
+    return result;
+}
+
 UiRenderingCore UiRenderingCore::init()
 {
     UiRenderingCore result = {};
@@ -91,6 +147,8 @@ UiRenderingCore UiRenderingCore::init()
     result.pass_action.colors[0].load_action = SG_LOADACTION_LOAD;
     result.pass_action.colors[0].store_action = SG_STOREACTION_STORE;
 
+    result.text = make_text_batch();
+
     result.white_image = result.alloc_image(generate_white_image());
     result.test_image = result.alloc_image(generate_test_image());
 
@@ -101,6 +159,12 @@ void UiRenderingCore::deinit()
 {
     sg_destroy_buffer(this->buffer.vertex_buffer);
     sg_destroy_buffer(this->buffer.index_buffer);
+
+    this->text.vertices.deinit();
+    sg_destroy_buffer(this->text.vertex_buffer);
+    sg_destroy_buffer(this->text.index_buffer);
+    sg_destroy_pipeline(this->text.pipeline);
+    sg_destroy_shader(this->text.shader);
 
     sg_destroy_pipeline(this->pipeline);
     sg_destroy_shader(this->shader);
@@ -130,6 +194,7 @@ void UiRenderingCore::begin_pipeline()
 
 void UiRenderingCore::end_pipeline()
 {
+    flush_text();
     sg_end_pass();
 }
 
@@ -152,8 +217,64 @@ UiImage *UiRenderingCore::get_image(UiImageId id)
     return this->images.get(id);
 }
 
+void UiRenderingCore::push_text_quad(UiImageId image,
+                                     const UiTextVertex (&corners)[4])
+{
+    if (image != this->text.image ||
+        this->text.vertices.count == TEXT_BATCH_MAX_QUADS * 4)
+    {
+        flush_text();
+        this->text.image = image;
+    }
+
+    for (const UiTextVertex &corner : corners)
+    {
+        this->text.vertices.push(corner);
+    }
+}
+
+void UiRenderingCore::flush_text()
+{
+    UiTextBatch &batch = this->text;
+    if (batch.vertices.count == 0)
+    {
+        return;
+    }
+
+    UiImage *img = this->get_image(batch.image);
+    assert(img && "Trying to render text with an invalid image id");
+
+    sg_range data = {batch.vertices.values,
+                     batch.vertices.count * sizeof(UiTextVertex)};
+    if (sg_query_buffer_will_overflow(batch.vertex_buffer, data.size))
+    {
+        // The buffer holds all text of a frame. The old one stays alive until
+        // the GPU is done with it.
+        sg_destroy_buffer(batch.vertex_buffer);
+        batch.buffer_size *= 2;
+        batch.vertex_buffer = make_text_vertex_buffer(batch.buffer_size);
+    }
+
+    sg_bindings bindings = {};
+    bindings.vertex_buffers[0] = batch.vertex_buffer;
+    bindings.vertex_buffer_offsets[0] =
+        sg_append_buffer(batch.vertex_buffer, &data);
+    bindings.index_buffer = batch.index_buffer;
+    bindings.fs.images[0] = img->image;
+    bindings.fs.samplers[0] = img->sampler;
+
+    sg_apply_pipeline(batch.pipeline);
+    sg_apply_bindings(bindings);
+    sg_draw(0, batch.vertices.count / 4 * 6, 1);
+    sg_apply_pipeline(this->pipeline);
+
+    batch.vertices.count = 0;
+}
+
 void UiRenderingCore::render_object(UiBrush brush)
 {
+    flush_text();
+
     if (brush.image == NULL_ID)
     {
         brush.image = this->white_image;
@@ -190,11 +311,13 @@ void UiRenderingCore::render_object(UiBrush brush)
 
 void UiRenderingCore::begin_scissor(Rect r)
 {
+    flush_text();
     sg_apply_scissor_rectf(r.pos.x, r.pos.y, r.siz.x, r.siz.y, true);
 }
 
 void UiRenderingCore::end_scissor()
 {
+    flush_text();
     sg_apply_scissor_rectf(0, 0, pip_size.x, pip_size.y, true);
 }
 

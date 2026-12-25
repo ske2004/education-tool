@@ -989,14 +989,9 @@ bool export_world_gltf(const char *path, World &world,
     float t = world.time_of_day / 24.0f;
     float angle = t * 3.14159265f * 2.0f;
 
-    float sun_x = cosf(angle);
-    float sun_y = -sinf(angle);
-    float sun_z = 0.5f;
-
     // Mirrored Z for glTF's right-handed coordinate system
-    float dir_x = -sun_x;
-    float dir_y = -sun_y;
-    float dir_z = -sun_z;
+    Vector3 direction = sun_light_direction(world.time_of_day);
+    direction.z *= -1;
 
     float day_intensity = sinf(angle - 3.14159265f / 2.0f) * 0.5f + 0.5f;
 
@@ -1050,7 +1045,8 @@ bool export_world_gltf(const char *path, World &world,
     std::string scene_extras = "{\"time_of_day\":";
     appendf(scene_extras, "%.9g", world.time_of_day);
     scene_extras += ",\"sun_light\":{\"direction\":[";
-    appendf(scene_extras, "%.9g,%.9g,%.9g", dir_x, dir_y, dir_z);
+    appendf(scene_extras, "%.9g,%.9g,%.9g", direction.x, direction.y,
+            direction.z);
     scene_extras += "],\"color\":[";
     appendf(scene_extras, "%.9g,%.9g,%.9g", light_color.x, light_color.y,
             light_color.z);

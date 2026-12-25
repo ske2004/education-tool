@@ -19,4 +19,16 @@ jobs:
         run: python3 build.py build
       - name: agent tests
         run: python3 -m unittest discover agents
-
+  Build-Web:
+    name: Build for the web
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          lfs: true
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 5.0.4
+      - name: build
+        run: ./scripts/build-wasm.sh
