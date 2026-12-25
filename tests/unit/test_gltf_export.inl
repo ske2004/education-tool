@@ -1,3 +1,4 @@
+#include "catedu/genobj/prop.hpp"
 #include "catedu/resources/resources.hpp"
 #include "catedu/rendering/resource_spec.hpp"
 #include "catedu/scene/gltf_export.hpp"
@@ -378,5 +379,17 @@ TEST(Lighting, SunIsHighestAtNoonAndNeverShinesFromBelow)
     for (float time = 0; time < 24.0f; time += 0.25f)
     {
         CHECK(sun_light_direction(time).y < 0.01f);
+    }
+}
+
+// Props without a model are drawn as the "invalid" box.
+TEST(Props, EveryPropHasAModel)
+{
+    for (size_t i = 0; i < PROP_ID_COUNT; i++)
+    {
+        const char *path = nullptr;
+        int submodel = 0;
+        CHECK_TRUE(find_prop_model(PROP_IDS[i]));
+        CHECK_TRUE(find_model_source(PROP_IDS[i], &path, &submodel));
     }
 }

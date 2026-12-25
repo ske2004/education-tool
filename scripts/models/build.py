@@ -34,6 +34,20 @@ PALETTE = {
     "metal": 0x4A5058FF,
     "metal_dark": 0x2F343AFF,
     "lamp": 0xFFFBD6FF,
+    "wood_dark": 0x6B3F22FF,
+    "stone": 0x8C8F94FF,
+    "stone_light": 0xB4B7BBFF,
+    "water": 0x4FA8F0FF,
+    "terracotta": 0xB9623AFF,
+    "soil": 0x4A3222FF,
+    "leaf": 0x2F8F3AFF,
+    "leaf_light": 0x4DB04AFF,
+    "petal": 0xF04C9AFF,
+    "petal_center": 0xFFD23FFF,
+    "book_red": 0xB23A3AFF,
+    "book_blue": 0x2F5FA8FF,
+    "book_green": 0x3B8052FF,
+    "book_yellow": 0xE0A93BFF,
 }
 CELLS = 8  # The palette is a grid of CELLS x CELLS colors...
 CELL_PX = 8  # ...each a square this wide, so filtering doesn't mix them.
@@ -99,6 +113,46 @@ class Builder:
         )
         rotation = (end - start).to_track_quat("Z", "Y").to_matrix().to_4x4()
         self._add(part, color, Matrix.Translation((start + end) / 2) @ rotation)
+
+    def ball(self, center, size, color):
+        """A low-poly ball. `size` is its radius along each axis."""
+        part = bmesh.new()
+        bmesh.ops.create_icosphere(part, subdivisions=1, radius=1)
+        bmesh.ops.scale(part, vec=size, verts=part.verts)
+        self._add(part, color, Matrix.Translation(center))
+
+    def lathe(self, profile, color, sides=16):
+        """Spins an outline of (radius, y) points around the Y axis.
+
+        The outline has to start and end on the axis, going bottom to top.
+        """
+        part = bmesh.new()
+        rings = []
+        for radius, y in profile:
+            count = sides if radius else 1
+            rings.append(
+                [
+                    part.verts.new(
+                        (
+                            radius * math.cos(math.tau * i / count),
+                            y,
+                            radius * math.sin(math.tau * i / count),
+                        )
+                    )
+                    for i in range(count)
+                ]
+            )
+        for low, high in zip(rings, rings[1:]):
+            for i in range(sides):
+                j = (i + 1) % sides
+                corners = [
+                    low[i % len(low)],
+                    high[i % len(high)],
+                    high[j % len(high)],
+                    low[j % len(low)],
+                ]
+                part.faces.new(list(dict.fromkeys(corners)))
+        self._add(part, color, Matrix())
 
     def export(self, name):
         bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -217,7 +271,103 @@ def street_light(b):
     b.tube((0.4, 1.23, 0), (0.4, 1.31, 0), 0.075, "lamp", end_radius=0.085)
 
 
-MODELS = {"bench": bench, "street_light": street_light}
+def trash_can(b):
+    b.tube((0, 0, 0), (0, 0.44, 0), 0.15, "metal", end_radius=0.185)
+    for y, radius in ((0.1, 0.168), (0.32, 0.186)):
+        b.tube((0, y, 0), (0, y + 0.03, 0), radius, "metal_dark")
+    b.tube((0, 0.44, 0), (0, 0.48, 0), 0.205, "metal_dark")
+    b.tube((0, 0.48, 0), (0, 0.54, 0), 0.19, "metal_dark", end_radius=0.07)
+    b.tube((0, 0.54, 0), (0, 0.57, 0), 0.03, "metal", sides=8)
+
+
+def flower_pot(b):
+    b.lathe(
+        [(0, 0), (0.15, 0), (0.21, 0.3), (0.24, 0.3), (0.24, 0.38), (0.2, 0.38)]
+        + [(0.2, 0.34), (0, 0.34)],
+        "terracotta",
+        sides=12,
+    )
+    b.tube((0, 0.33, 0), (0, 0.355, 0), 0.202, "soil")
+    for x, y, z, size in (
+        (0, 0.47, 0, 0.17),
+        (0.1, 0.43, 0.06, 0.11),
+        (-0.1, 0.43, -0.05, 0.11),
+    ):
+        b.ball((x, y, z), (size, size * 0.85, size), "leaf")
+    for x, y, z in ((0, 0.8, 0.02), (0.14, 0.68, -0.07), (-0.14, 0.7, -0.04)):
+        b.tube((x * 0.4, 0.45, z * 0.4), (x, y, z), 0.014, "leaf_light", sides=6)
+        for i in range(5):
+            angle = math.tau * i / 5
+            offset = (0.055 * math.cos(angle), 0, 0.055 * math.sin(angle))
+            b.ball(Vector((x, y, z)) + Vector(offset), (0.045, 0.025, 0.045), "petal")
+        b.ball((x, y + 0.015, z), (0.032, 0.032, 0.032), "petal_center")
+
+
+def fountain(b):
+    b.lathe(
+        [(0, 0), (0.8, 0), (0.8, 0.06), (0.75, 0.06), (0.75, 0.22), (0.8, 0.22)]
+        + [(0.8, 0.28), (0.66, 0.28), (0.66, 0.1), (0, 0.1)],
+        "stone",
+    )
+    b.tube((0, 0.1, 0), (0, 0.22, 0), 0.67, "water", sides=16)
+    b.lathe(
+        [(0, 0.1), (0.2, 0.1), (0.2, 0.28), (0.1, 0.36), (0.08, 0.66), (0.18, 0.72)]
+        + [(0.36, 0.82), (0.36, 0.87), (0.31, 0.87), (0.27, 0.8), (0, 0.8)],
+        "stone_light",
+    )
+    b.tube((0, 0.8, 0), (0, 0.845, 0), 0.3, "water", sides=16)
+    b.tube((0, 0.84, 0), (0, 1.12, 0), 0.07, "water", end_radius=0.03, sides=8)
+    b.ball((0, 1.13, 0), (0.08, 0.07, 0.08), "water")
+
+
+def bookshelf(b):
+    # The books face -Z, towards the default camera.
+    b.box((0, 0.65, 0.13), (0.86, 1.26, 0.03), "wood_dark", bevel=0)
+    for x in (-0.43, 0.43):
+        b.box((x, 0.65, 0), (0.05, 1.3, 0.3), "wood")
+    for y in (0.06, 0.36, 0.66, 0.96):
+        b.box((0, y, 0), (0.82, 0.035, 0.27), "wood", bevel=0)
+    b.box((0, 1.29, 0), (0.94, 0.04, 0.33), "wood")
+
+    colors = ("book_red", "book_blue", "book_green", "book_yellow")
+    for shelf, y in enumerate((0.0775, 0.3775, 0.6775, 0.9775)):
+        x = -0.39
+        for i in range(8):
+            pick = shelf * 5 + i * 3
+            width = 0.06 + 0.015 * (pick % 4)
+            height = 0.18 + 0.02 * (pick % 3)
+            if i != 4 + shelf % 3:  # Leave a gap on each shelf.
+                b.box(
+                    (x + width / 2, y + height / 2, 0.01),
+                    (width - 0.006, height, 0.2),
+                    colors[(shelf + i + i // 4) % 4],
+                    bevel=0,
+                )
+            x += width
+
+
+def lantern(b):
+    b.tube((0, 0, 0), (0, 0.05, 0), 0.13, "metal_dark", sides=8)
+    b.tube((0, 0.05, 0), (0, 0.6, 0), 0.035, "metal", sides=8)
+    b.box((0, 0.615, 0), (0.22, 0.03, 0.22), "metal_dark", bevel=0)
+    b.box((0, 0.73, 0), (0.15, 0.2, 0.15), "lamp", bevel=0)
+    for x in (-0.085, 0.085):
+        for z in (-0.085, 0.085):
+            b.box((x, 0.73, z), (0.025, 0.2, 0.025), "metal_dark", bevel=0)
+    b.box((0, 0.845, 0), (0.24, 0.03, 0.24), "metal_dark", bevel=0)
+    b.tube((0, 0.86, 0), (0, 0.95, 0), 0.13, "metal_dark", end_radius=0.03, sides=8)
+    b.ball((0, 0.965, 0), (0.03, 0.03, 0.03), "metal_dark")
+
+
+MODELS = {
+    "bench": bench,
+    "street_light": street_light,
+    "trash_can": trash_can,
+    "flower_pot": flower_pot,
+    "fountain": fountain,
+    "bookshelf": bookshelf,
+    "lantern": lantern,
+}
 
 
 def main(names):

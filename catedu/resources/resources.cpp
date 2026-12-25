@@ -29,7 +29,12 @@ const ModelProto model_protos[] = {
     {"npc", "./assets/models/actor.gltf", 1},
     {"tree", "./assets/models/tree.gltf"},
     {"bench", "./assets/models/bench.gltf"},
-    {"street_light", "./assets/models/street_light.gltf"}};
+    {"street_light", "./assets/models/street_light.gltf"},
+    {"trash_can", "./assets/models/trash_can.gltf"},
+    {"flower_pot", "./assets/models/flower_pot.gltf"},
+    {"fountain", "./assets/models/fountain.gltf"},
+    {"bookshelf", "./assets/models/bookshelf.gltf"},
+    {"lantern", "./assets/models/lantern.gltf"}};
 
 ResourceSpec load_resource_spec()
 {

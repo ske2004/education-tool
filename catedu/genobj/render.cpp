@@ -111,10 +111,9 @@ void genobj_emit_prop(GenSink sink, const GenResources &resources,
                    matrix * Matrix4::translate({0, prop->y_offset, 0}),
                    {1, 1, 1, 1}});
     }
-    else if (id == nullptr || id[0] == 0 || strcmp(id, "prop") == 0 ||
-             genmesh_is_generated_prop(id))
+    else if (id == nullptr || id[0] == 0 || strcmp(id, "prop") == 0)
     {
-        genobj_emit_object(sink, resources, genmesh_generate_prop(id), matrix);
+        genobj_emit_object(sink, resources, genmesh_generate_prop(), matrix);
     }
     else
     {

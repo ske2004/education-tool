@@ -2,7 +2,7 @@
 #include "generator.hpp"
 #include <stddef.h>
 
-// A prop drawn with a model from the resource spec instead of generated boxes.
+// A prop and the model it's drawn with, both under the same name.
 struct PropModel
 {
     const char *id;
@@ -18,5 +18,5 @@ extern const char *const PROP_IDS[];
 extern const size_t PROP_ID_COUNT;
 
 const PropModel *find_prop_model(const char *id);
-bool genmesh_is_generated_prop(const char *id);
-GeneratedObject genmesh_generate_prop(const char* id = nullptr);
+// The plain box drawn for a prop without an ID.
+GeneratedObject genmesh_generate_prop();
