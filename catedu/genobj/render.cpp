@@ -29,9 +29,10 @@ static void apply_lighting(Params &params, float time_of_day)
     Vector4 day_light = {0.9f, 0.9f, 0.8f, 1.0f};
     Vector4 day_ambient = {0.6f, 0.6f, 0.8f, 1.0f};
     Vector4 night_light = {0.1f, 0.2f, 0.4f, 1.0f};
-    Vector4 night_ambient = {0.05f, 0.05f, 0.15f, 1.0f};
+    // Bright enough to find the way at night.
+    Vector4 night_ambient = {0.3f, 0.35f, 0.55f, 1.0f};
     Vector4 sunset_light = {1.0f, 0.5f, 0.2f, 1.0f};
-    Vector4 sunset_ambient = {0.3f, 0.2f, 0.3f, 1.0f};
+    Vector4 sunset_ambient = {0.55f, 0.45f, 0.5f, 1.0f};
     
     if (day_intensity > 0.5f) {
         float f = (day_intensity - 0.5f) * 2.0f;
