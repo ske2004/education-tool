@@ -27,7 +27,9 @@ const ModelProto model_protos[] = {
     {"grass_floor", "./assets/models/floor.gltf"},
     {"player", "./assets/models/actor.gltf"},
     {"npc", "./assets/models/actor.gltf", 1},
-    {"tree", "./assets/models/tree.gltf"}};
+    {"tree", "./assets/models/tree.gltf"},
+    {"bench", "./assets/models/bench.gltf"},
+    {"street_light", "./assets/models/street_light.gltf"}};
 
 ResourceSpec load_resource_spec()
 {

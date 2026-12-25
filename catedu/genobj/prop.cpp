@@ -6,11 +6,12 @@ const PropModel PROP_MODELS[] = {
     {"crate", 0.5f},   {"tile", 0.7f},      {"pavement", 0.7f},
     {"woodtile", 0.7f}, {"wall", 0.5f},     {"wall_wood", 0.5f},
     {"tree", 0.12f},   {"player", 0.5f},    {"npc", 0.5f},
+    {"bench", 0},      {"street_light", 0},
 };
 const size_t PROP_MODEL_COUNT = sizeof(PROP_MODELS) / sizeof(PROP_MODELS[0]);
 
 static const char *const GENERATED_PROP_IDS[] = {
-    "bench", "trash_can", "street_light", "flower_pot", "fountain",
+    "trash_can", "flower_pot", "fountain",
 };
 
 const char *const PROP_IDS[] = {
@@ -51,26 +52,9 @@ GeneratedObject genmesh_generate_prop(const char* id)
 {
     GeneratedObject obj = {};
     
-    if (id && strcmp(id, "bench") == 0) {
-        // Seat
-        obj.push_colored_box({{-0.4f, 0.2f, -0.2f}, {0.4f, 0.3f, 0.2f}}, Color::hex(0x8B4513FF));
-        // Back
-        obj.push_colored_box({{-0.4f, 0.3f, -0.2f}, {0.4f, 0.6f, -0.1f}}, Color::hex(0x8B4513FF));
-        // Legs
-        obj.push_colored_box({{-0.35f, 0.0f, -0.15f}, {-0.25f, 0.2f, -0.05f}}, Color::hex(0x555555FF));
-        obj.push_colored_box({{0.25f, 0.0f, -0.15f}, {0.35f, 0.2f, -0.05f}}, Color::hex(0x555555FF));
-        obj.push_colored_box({{-0.35f, 0.0f, 0.05f}, {-0.25f, 0.2f, 0.15f}}, Color::hex(0x555555FF));
-        obj.push_colored_box({{0.25f, 0.0f, 0.05f}, {0.35f, 0.2f, 0.15f}}, Color::hex(0x555555FF));
-    } else if (id && strcmp(id, "trash_can") == 0) {
+    if (id && strcmp(id, "trash_can") == 0) {
         obj.push_colored_box({{-0.2f, 0.0f, -0.2f}, {0.2f, 0.5f, 0.2f}}, Color::hex(0x444444FF));
         obj.push_colored_box({{-0.22f, 0.5f, -0.22f}, {0.22f, 0.55f, 0.22f}}, Color::hex(0x222222FF));
-    } else if (id && strcmp(id, "street_light") == 0) {
-        // Pole
-        obj.push_colored_box({{-0.05f, 0.0f, -0.05f}, {0.05f, 1.5f, 0.05f}}, Color::hex(0x333333FF));
-        // Arm
-        obj.push_colored_box({{-0.05f, 1.4f, -0.05f}, {0.4f, 1.5f, 0.05f}}, Color::hex(0x333333FF));
-        // Light
-        obj.push_colored_box({{0.3f, 1.3f, -0.1f}, {0.5f, 1.4f, 0.1f}}, Color::hex(0xFFFFDDFF));
     } else if (id && strcmp(id, "flower_pot") == 0) {
         // Pot
         obj.push_colored_box({{-0.25f, 0.0f, -0.25f}, {0.25f, 0.4f, 0.25f}}, Color::hex(0xCD853FFF));

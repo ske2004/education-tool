@@ -13,7 +13,7 @@ struct PropModel
 extern const PropModel PROP_MODELS[];
 extern const size_t PROP_MODEL_COUNT;
 
-// Every prop ID the editor offers, generated props first.
+// Every prop ID the editor offers.
 extern const char *const PROP_IDS[];
 extern const size_t PROP_ID_COUNT;
 
