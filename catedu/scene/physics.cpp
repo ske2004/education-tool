@@ -32,13 +32,14 @@ static void sort_bodies_to_closest(Stack<IdPair> &bodies, Vector2 pos)
     }
 }
 
-static Stack<IdPair> get_bodies_except(PhysicsWorld &world, TableId xid)
+static Stack<IdPair> get_overlapping_bodies(PhysicsWorld &world, TableId xid,
+                                            Rect area)
 {
     Stack<IdPair> r = {};
 
     for (auto [id, body] : iter(world.bodies))
     {
-        if (id != xid)
+        if (id != xid && rect_vs_rect(area, body.area))
         {
             r.push({id, body});
         }
@@ -87,15 +88,14 @@ PhysicsManifolds PhysicsWorld::detect_collisions()
     {
         if (body.dynamic)
         {
-            Stack<IdPair> bodies = get_bodies_except(*this, id);
+            // Only the few overlapping bodies are sorted, sorting every body
+            // is too slow in places with many characters.
+            Stack<IdPair> bodies = get_overlapping_bodies(*this, id, body.area);
             sort_bodies_to_closest(bodies, rect_center(body.area));
 
             for (auto body2 : iter(bodies))
             {
-                if (rect_vs_rect(body.area, body2.body.area))
-                {
-                    r.manifolds.allocate({id, body2.id});
-                }
+                r.manifolds.allocate({id, body2.id});
             }
 
             bodies.deinit();

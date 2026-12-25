@@ -1179,3 +1179,33 @@ TEST(SampleWorld, PopulatesNamedNpcsItemsPropsAndEducationalScript)
 
     disp.destroy();
 }
+
+TEST(Physics, detect_collisions_reports_overlaps_closest_first)
+{
+    PhysicsWorld physics = {};
+    TableId far = physics.bodies.allocate({{1.5f, 0, 2, 2}, true, false});
+    physics.bodies.allocate({{50, 50, 2, 2}, true, false}); // No overlap
+    TableId mover = physics.bodies.allocate({{0, 0, 2, 2}, true, true});
+    TableId near = physics.bodies.allocate({{0.5f, 0, 2, 2}, true, false});
+
+    PhysicsManifolds manifolds = physics.detect_collisions();
+
+    TableId hits[2] = {};
+    int count = 0;
+    for (auto [id, manifold] : iter(manifolds.manifolds))
+    {
+        CHECK(manifold.first == mover);
+        if (count < 2)
+        {
+            hits[count] = manifold.second;
+        }
+        count++;
+    }
+
+    CHECK_EQ(count, 2);
+    CHECK(hits[0] == near);
+    CHECK(hits[1] == far);
+
+    manifolds.manifolds.deinit();
+    physics.bodies.deinit();
+}
