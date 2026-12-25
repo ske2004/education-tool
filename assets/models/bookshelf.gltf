@@ -64,7 +64,7 @@
 		{
 			"bufferView":0,
 			"componentType":5126,
-			"count":1080,
+			"count":1752,
 			"max":[
 				0.4699999988079071,
 				1.309999942779541,
@@ -80,45 +80,45 @@
 		{
 			"bufferView":1,
 			"componentType":5126,
-			"count":1080,
+			"count":1752,
 			"type":"VEC3"
 		},
 		{
 			"bufferView":2,
 			"componentType":5126,
-			"count":1080,
+			"count":1752,
 			"type":"VEC2"
 		},
 		{
 			"bufferView":3,
 			"componentType":5123,
-			"count":1584,
+			"count":2592,
 			"type":"SCALAR"
 		}
 	],
 	"bufferViews":[
 		{
 			"buffer":0,
-			"byteLength":12960,
+			"byteLength":21024,
 			"byteOffset":0,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":12960,
-			"byteOffset":12960,
+			"byteLength":21024,
+			"byteOffset":21024,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":8640,
-			"byteOffset":25920,
+			"byteLength":14016,
+			"byteOffset":42048,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":3168,
-			"byteOffset":34560,
+			"byteLength":5184,
+			"byteOffset":56064,
 			"target":34963
 		}
 	],
@@ -130,7 +130,7 @@
 	],
 	"buffers":[
 		{
-			"byteLength":37728,
+			"byteLength":61248,
 			"uri":"bookshelf.bin"
 		}
 	]

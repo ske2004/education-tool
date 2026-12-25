@@ -253,6 +253,12 @@ def check(path):
     print(f"{path.stem}: {len(indices) // 3} triangles, from {low} to {high}")
 
 
+# Objects can't be rotated, and the camera looks along +Z outdoors but along -Z in
+# interiors. Props that would look wrong from behind repeat their front on both
+# sides, turned by 180 degrees.
+SIDES = (1, -1)
+
+
 def bench(b):
     for z in (-0.095, 0.02, 0.135):
         b.box((0, 0.28, z), (0.8, 0.035, 0.1), "wood")
@@ -332,8 +338,8 @@ def fountain(b):
 
 
 def bookshelf(b):
-    # The books face -Z, towards the default camera.
-    b.box((0, 0.65, 0.13), (0.86, 1.26, 0.03), "wood_dark", bevel=0)
+    # Has books on both sides, see SIDES.
+    b.box((0, 0.65, 0), (0.86, 1.26, 0.03), "wood_dark", bevel=0)
     for x in (-0.43, 0.43):
         b.box((x, 0.65, 0), (0.05, 1.3, 0.3), "wood")
     for y in (0.06, 0.36, 0.66, 0.96):
@@ -348,12 +354,13 @@ def bookshelf(b):
             width = 0.06 + 0.015 * (pick % 4)
             height = 0.18 + 0.02 * (pick % 3)
             if i != 4 + shelf % 3:  # Leave a gap on each shelf.
-                b.box(
-                    (x + width / 2, y + height / 2, 0.01),
-                    (width - 0.006, height, 0.2),
-                    colors[(shelf + i + i // 4) % 4],
-                    bevel=0,
-                )
+                for side in SIDES:
+                    b.box(
+                        ((x + width / 2) * side, y + height / 2, -0.07 * side),
+                        (width - 0.006, height, 0.1),
+                        colors[(shelf + i + i // 4) % 4],
+                        bevel=0,
+                    )
             x += width
 
 
@@ -390,7 +397,7 @@ def desk(b):
 
 
 def blackboard(b):
-    # Faces -Z, towards the default camera.
+    # Has the same drawing on both sides, see SIDES.
     b.box((0, 0.86, 0), (0.88, 0.66, 0.03), "board", bevel=0)
     for y in (0.51, 1.21):
         b.box((0, y, 0), (0.96, 0.05, 0.05), "wood")
@@ -398,13 +405,17 @@ def blackboard(b):
         b.box((x, 0.67, 0), (0.05, 1.34, 0.05), "wood")
         b.box((x, 0.025, 0), (0.06, 0.05, 0.42), "wood_dark")
     b.box((0, 0.24, 0), (0.86, 0.04, 0.03), "wood", bevel=0)
-    b.box((0, 0.535, -0.05), (0.8, 0.02, 0.06), "wood_dark", bevel=0)  # Tray
-    b.box((-0.2, 0.552, -0.055), (0.07, 0.015, 0.015), "white", bevel=0)
-    b.box((0.2, 0.56, -0.05), (0.1, 0.03, 0.04), "book_blue", bevel=0)
+    for side in SIDES:
+        z = -0.05 * side
+        b.box((0, 0.535, z), (0.8, 0.02, 0.06), "wood_dark", bevel=0)  # Tray
+        b.box((-0.2 * side, 0.552, z), (0.07, 0.015, 0.015), "white", bevel=0)
+        b.box((0.2 * side, 0.56, z), (0.1, 0.03, 0.04), "book_blue", bevel=0)
 
     def chalk(*points):
         for (x0, y0), (x1, y1) in zip(points, points[1:]):
-            b.tube((x0, y0, -0.016), (x1, y1, -0.016), 0.006, "white", sides=4)
+            for side in SIDES:
+                start, end = (x0 * side, y0, -0.016 * side), (x1 * side, y1, -0.016 * side)
+                b.tube(start, end, 0.006, "white", sides=4)
 
     # "1 + 2 = 3" above a right triangle and a rising graph
     chalk((-0.35, 1.07), (-0.32, 1.1), (-0.32, 0.98))
@@ -440,11 +451,13 @@ CONTINENTS = [
 
 
 def globe_direction(longitude, latitude):
-    """Where a place is on the globe, with Africa facing the default camera.
+    """Where a place is on the globe.
+
+    Interiors show Africa, Europe and Asia, and outdoors shows the Americas.
 
     The engine is left-handed: east is towards +X when looking along +Z.
     """
-    angle, height = math.radians(longitude - 15), math.radians(latitude)
+    angle, height = math.radians(longitude + 140), math.radians(latitude)
     return Vector(
         (
             math.sin(angle) * math.cos(height),

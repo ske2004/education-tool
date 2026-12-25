@@ -132,6 +132,28 @@ Dispatcher generate_sample_world()
     place_with_id(house_interior, Object::Type::prop, -2, -5, "lantern");
     place_with_id(house_interior, Object::Type::prop, 3, -10, "flower_pot");
 
+    // School (next to the library, 3 floors)
+    Object *school = outdoor->place_object(
+        {Object::Type::building, 3, 10, 18});
+    generate_interior(school, disp.world);
+    Place *school_interior = school->place;
+    // The camera faces the wall with the door, so that's the front of the class
+    place_with_id(school_interior, Object::Type::prop, -2, -11, "blackboard");
+    place_with_id(school_interior, Object::Type::prop, -4, -11, "bookshelf");
+    place_with_id(school_interior, Object::Type::prop, 3, -11, "globe");
+    place_with_id(school_interior, Object::Type::prop, 5, -10, "microscope");
+    for (int y : {-7, -4})
+    {
+        for (int x : {-4, -2, 2, 4})
+        {
+            place_with_id(school_interior, Object::Type::prop, (float)x,
+                          (float)y, "desk");
+        }
+    }
+    place_with_id(school_interior, Object::Type::prop, -4, -2, "lantern");
+    place_with_id(school_interior, Object::Type::prop, 5, -2, "flower_pot");
+    place_with_id(school_interior, Object::Type::npc, 1, -9, "Teacher");
+
     // === Trees and Grass ===
     outdoor->place_object({Object::Type::tree, 0, 6, 10});
     outdoor->place_object({Object::Type::tree, 0, -6, 10});
@@ -193,6 +215,8 @@ Dispatcher generate_sample_world()
     place_with_id(outdoor, Object::Type::prop, -3, 3, "lantern");
     place_with_id(outdoor, Object::Type::prop, 9, -3, "flower_pot");
     place_with_id(outdoor, Object::Type::prop, -9, -3, "barrel");
+    place_with_id(outdoor, Object::Type::prop, 7, 13, "street_light");
+    place_with_id(outdoor, Object::Type::prop, 12, 13, "street_light");
 
     // === Player ===
     outdoor->place_object({Object::Type::player, 0, 0, -10});
@@ -248,6 +272,12 @@ Dispatcher generate_sample_world()
     ScriptNode *house_say = script->append_node(ScriptNode::Type::say, house_event);
     strcpy(house_say->say,
         "Library Notes: Solar astronomy shows Earth's 23.5-degree axial tilt causes seasons. Tracking the sun's azimuth maximizes solar lens efficiency all year!");
+
+    // School enter event: how to look around the classroom
+    ScriptNode *school_event = script->create_place_event(school_interior);
+    ScriptNode *school_say = script->append_node(ScriptNode::Type::say, school_event);
+    strcpy(school_say->say,
+        "Welcome to Greenville School! Find the globe and the microscope, then talk to the Teacher to learn why Earth has seasons.");
 
     disp.dirty = true;
     return disp;

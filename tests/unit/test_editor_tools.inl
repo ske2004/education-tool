@@ -5,6 +5,7 @@
 #include "catedu/gui/editor/edit_line.hpp"
 #include "catedu/gui/editor/playtest.hpp"
 #include "catedu/scene/navigation.hpp"
+#include "catedu/genobj/prop.hpp"
 #include "catedu/scene/sample_world.hpp"
 #include "tau/tau.h"
 
@@ -1057,11 +1058,13 @@ TEST(SampleWorld, PopulatesNamedNpcsItemsPropsAndEducationalScript)
     int named_item_count = 0;
     int total_prop_count = 0;
     int named_prop_count = 0;
+    int desk_count = 0;
 
     bool found_mayor = false;
     bool found_engineer = false;
     bool found_botanist = false;
     bool found_librarian = false;
+    bool found_teacher = false;
     bool found_solar_lens = false;
     bool found_ancient_gear = false;
 
@@ -1126,6 +1129,8 @@ TEST(SampleWorld, PopulatesNamedNpcsItemsPropsAndEducationalScript)
                     found_botanist = true;
                 if (strcmp(obj.id, "Librarian") == 0)
                     found_librarian = true;
+                if (strcmp(obj.id, "Teacher") == 0)
+                    found_teacher = true;
             }
             else if (obj.type == Object::Type::item)
             {
@@ -1143,6 +1148,8 @@ TEST(SampleWorld, PopulatesNamedNpcsItemsPropsAndEducationalScript)
                 place_props++;
                 if (obj.id[0] != '\0')
                     named_prop_count++;
+                CHECK_TRUE(find_prop_model(obj.id));
+                desk_count += strcmp(obj.id, "desk") == 0;
                 if (&place == outdoor)
                     outdoor_prop_count++;
             }
@@ -1155,9 +1162,10 @@ TEST(SampleWorld, PopulatesNamedNpcsItemsPropsAndEducationalScript)
         }
     }
 
-    // 1 outdoor place + 3 building interiors
-    CHECK_EQ(place_count, 4);
-    CHECK_EQ(interior_with_props_count, 3);
+    // 1 outdoor place + 4 building interiors
+    CHECK_EQ(place_count, 5);
+    CHECK_EQ(interior_with_props_count, 4);
+    CHECK_EQ(desk_count, 8);
 
     CHECK_TRUE(has_road);
     CHECK_TRUE(has_building);
@@ -1174,6 +1182,7 @@ TEST(SampleWorld, PopulatesNamedNpcsItemsPropsAndEducationalScript)
     CHECK_TRUE(found_engineer);
     CHECK_TRUE(found_botanist);
     CHECK_TRUE(found_librarian);
+    CHECK_TRUE(found_teacher);
 
     CHECK_GE(total_item_count, 2);
     CHECK_EQ(named_item_count, total_item_count);
@@ -1184,7 +1193,7 @@ TEST(SampleWorld, PopulatesNamedNpcsItemsPropsAndEducationalScript)
     CHECK_GT(total_prop_count, outdoor_prop_count);
     CHECK_EQ(named_prop_count, total_prop_count);
 
-    // Verify script structure (start event + 3 place events + yes/no branch)
+    // Verify script structure (start event + 4 place events + yes/no branch)
     Script *script = disp.world.script;
     REQUIRE_TRUE(script != nullptr);
     ScriptNode *start_ev = script->get_start_event();

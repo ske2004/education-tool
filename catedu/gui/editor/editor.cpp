@@ -64,7 +64,7 @@ bool rect_side_is_horizontal(RectSide &side)
 }
 
 static const char *const NPC_PRESET_IDS[] = {
-    "Mayor", "Engineer", "Botanist", "Librarian", "Baker"
+    "Mayor", "Engineer", "Botanist", "Librarian", "Baker", "Teacher"
 };
 static constexpr size_t NPC_PRESET_COUNT =
     sizeof(NPC_PRESET_IDS) / sizeof(NPC_PRESET_IDS[0]);

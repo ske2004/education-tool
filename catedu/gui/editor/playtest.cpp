@@ -433,6 +433,9 @@ void Playtest::step(Input &input, GuiTransition &transition)
                     } else if (strcmp(id, "Librarian") == 0) {
                         snprintf(this->interaction_node.say, sizeof(this->interaction_node.say),
                                  "Librarian: Our town sundial was calibrated in 1892 using solar noon!");
+                    } else if (strcmp(id, "Teacher") == 0) {
+                        snprintf(this->interaction_node.say, sizeof(this->interaction_node.say),
+                                 "Teacher: The globe leans because Earth's axis is tilted. That tilt gives us seasons!");
                     } else {
                         snprintf(this->interaction_node.say, sizeof(this->interaction_node.say),
                                  "%s: Hello traveler! Explore the buildings to learn more.", id);

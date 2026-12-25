@@ -64,7 +64,7 @@
 		{
 			"bufferView":0,
 			"componentType":5126,
-			"count":1462,
+			"count":1454,
 			"max":[
 				0.27000001072883606,
 				1.0392026901245117,
@@ -80,13 +80,13 @@
 		{
 			"bufferView":1,
 			"componentType":5126,
-			"count":1462,
+			"count":1454,
 			"type":"VEC3"
 		},
 		{
 			"bufferView":2,
 			"componentType":5126,
-			"count":1462,
+			"count":1454,
 			"type":"VEC2"
 		},
 		{
@@ -99,26 +99,26 @@
 	"bufferViews":[
 		{
 			"buffer":0,
-			"byteLength":17544,
+			"byteLength":17448,
 			"byteOffset":0,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":17544,
-			"byteOffset":17544,
+			"byteLength":17448,
+			"byteOffset":17448,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":11696,
-			"byteOffset":35088,
+			"byteLength":11632,
+			"byteOffset":34896,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":10368,
-			"byteOffset":46784,
+			"byteOffset":46528,
 			"target":34963
 		}
 	],
@@ -130,7 +130,7 @@
 	],
 	"buffers":[
 		{
-			"byteLength":57152,
+			"byteLength":56896,
 			"uri":"globe.bin"
 		}
 	]
