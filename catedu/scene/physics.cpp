@@ -73,7 +73,8 @@ void PhysicsWorld::resolve_physics(PhysicsManifolds &manifolds)
         PhysicsBody &a = bodies.get_assert(manifold.first);
         PhysicsBody &b = bodies.get_assert(manifold.second);
 
-        if (a.solid && b.solid)
+        // An earlier manifold may have moved them apart already.
+        if (a.solid && b.solid && rect_vs_rect(a.area, b.area))
         {
             resolve_bodies(a, b);
         }

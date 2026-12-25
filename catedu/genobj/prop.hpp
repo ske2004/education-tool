@@ -12,6 +12,9 @@ struct PropModel
     const char *glow_id;
     // The model of the ball that turns on a globe, or null.
     const char *ball_id;
+    // The area on the ground that people can't walk through, relative to the
+    // prop. Empty for props that lie flat.
+    Rect footprint;
 };
 
 extern const PropModel PROP_MODELS[];

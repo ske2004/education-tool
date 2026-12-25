@@ -6,6 +6,8 @@
 #include "catedu/scene/inventory.hpp"
 #include "catedu/ui/user.hpp"
 #include <catedu/sys/input.hpp>
+#include <set>
+#include <utility>
 
 enum class NpcState {
     wandering,
@@ -23,6 +25,8 @@ struct PlaytestNpc
     Vector2i path[32];
     int path_count;
     int path_index;
+    // How long it has been walking to the next point of the path, in seconds.
+    float walking_time;
     
     NpcState state;
 };
@@ -63,6 +67,9 @@ struct Playtest
 
     GlobeCloseup closeup = {};
 
+    // Whole coordinates where a character would be inside something solid.
+    std::set<std::pair<int, int>> blocked;
+
     static Playtest create(World world);
     void destroy();
 
@@ -79,6 +86,9 @@ struct Playtest
 
     // Moves the bodies of the characters by one step.
     void animate_characters();
+
+    void find_blocked_points();
+    bool can_stand(Vector2i point);
 
     // The closest object the player can use with E, or null.
     Object *find_interactable();

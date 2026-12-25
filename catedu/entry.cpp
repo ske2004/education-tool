@@ -34,7 +34,7 @@ void Entry::frame(void)
                 if (npc.path_count == 0) continue;
 
                 PhysicsBody &b = editor.playtest.physics.bodies.get_assert(npc.body);
-                Vector2 pos = b.area.pos;
+                Vector2 pos = rect_center(b.area);
 
                 Vector3 current_point = {pos.x, 0, pos.y};
                 Vector4 proj = vp * Vector4{current_point.x, current_point.y, current_point.z, 1.0f};

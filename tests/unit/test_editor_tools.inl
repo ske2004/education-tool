@@ -1031,11 +1031,13 @@ TEST(Playtest, NoHardcodedItemsAndWaterColliderSkippedWhenBridged)
     bool found_open_water = false;
     for (auto [id, body] : iter(playtest.physics.bodies))
     {
-        if (body.solid && body.area.pos.x == 2 && body.area.pos.y == 2)
+        if (body.solid && rect_center(body.area).x == 2 &&
+            rect_center(body.area).y == 2)
         {
             found_bridged_water = true;
         }
-        if (body.solid && body.area.pos.x == 6 && body.area.pos.y == 6)
+        if (body.solid && rect_center(body.area).x == 6 &&
+            rect_center(body.area).y == 6)
         {
             found_open_water = true;
         }
@@ -1263,6 +1265,12 @@ TEST(Physics, detect_collisions_reports_overlaps_closest_first)
     physics.bodies.deinit();
 }
 
+static Vector2 player_position(Playtest &playtest)
+{
+    return rect_center(
+        playtest.physics.bodies.get_assert(playtest.player).area);
+}
+
 // Helper: hold a key in a playtest of an empty world for a number of frames
 static Playtest run_playtest(int key, int frames, double fps)
 {
@@ -1289,7 +1297,7 @@ TEST(Playtest, SpeedDoesNotDependOnFrameRate)
     for (int fps : {30, 60, 75, 120, 144, 240})
     {
         Playtest playtest = run_playtest(SAPP_KEYCODE_D, fps * 2, fps);
-        float x = playtest.physics.bodies.get_assert(playtest.player).area.pos.x;
+        float x = player_position(playtest).x;
 
         // 120 steps of 0.2 tiles, give or take one step of rounding
         CHECK(fabsf(x - 24.0f) < 0.21f);
@@ -1316,7 +1324,7 @@ TEST(Playtest, JumpIsNotLostInFramesWithoutSteps)
 TEST(Playtest, LongStallIsNotCaughtUp)
 {
     Playtest playtest = run_playtest(SAPP_KEYCODE_D, 1, 0.1);
-    float x = playtest.physics.bodies.get_assert(playtest.player).area.pos.x;
+    float x = player_position(playtest).x;
     CHECK(x > 0.0f);
     CHECK(x < 1.3f);
     playtest.destroy();
@@ -1400,7 +1408,7 @@ TEST(Playtest, GlobeLandsOnThePickedContinent)
     input = {};
     input.k[SAPP_KEYCODE_D].held = true;
     playtest.simulate(input, transition, 10);
-    CHECK(playtest.physics.bodies.get_assert(playtest.player).area.pos.x == 0);
+    CHECK(fabsf(player_position(playtest).x) < 0.001f);
 
     playtest.spin_globe(3);
     CHECK_STREQ(CONTINENTS[view.continent].name, "Australia");
@@ -1572,4 +1580,149 @@ TEST(Playtest, PeopleFaceEachOtherToTalk)
         CHECK(fabsf(obj.motion.facing - expected) < 12.0f);
     }
     playtest.destroy();
+}
+
+// Helper: where the player ends up after holding keys for 2 seconds in a world
+// with one object at (0, 0)
+static Vector2 walk_at_object(Object object, Vector2 start,
+                              std::initializer_list<int> keys)
+{
+    World world = World::create();
+    world.first->place_object(object);
+    world.first->objects.alloc({Object::Type::player, 0, start.x, start.y});
+    Playtest playtest = Playtest::create(world);
+    playtest.current = nullptr;
+
+    GuiTransition transition = GuiTransition::create();
+    Input input = {};
+    for (int key : keys)
+    {
+        input.k[key].held = true;
+    }
+    playtest.simulate(input, transition, 120);
+    Vector2 end = player_position(playtest);
+    playtest.destroy();
+    return end;
+}
+
+TEST(Collisions, PlayerStopsAtWhatIsDrawnFromEverySide)
+{
+    // A building is 8 wide, and the player's square is 0.8 wide.
+    Object building = {Object::Type::building, 1, 0, 0};
+    CHECK(fabsf(walk_at_object(building, {-10, 0}, {SAPP_KEYCODE_D}).x + 4.4f) <
+          0.01f);
+    CHECK(fabsf(walk_at_object(building, {10, 0}, {SAPP_KEYCODE_A}).x - 4.4f) <
+          0.01f);
+    CHECK(fabsf(walk_at_object(building, {0, 10}, {SAPP_KEYCODE_S}).y - 4.4f) <
+          0.01f);
+
+    // The model of a wall goes from 0 to 1.
+    Object wall = {Object::Type::wall, 0, 0, 0};
+    CHECK(fabsf(walk_at_object(wall, {-5, 0.5f}, {SAPP_KEYCODE_D}).x + 0.4f) <
+          0.01f);
+    CHECK(fabsf(walk_at_object(wall, {6, 0.5f}, {SAPP_KEYCODE_A}).x - 1.4f) <
+          0.01f);
+}
+
+TEST(Collisions, PropsBlockTheWayUnlessTheyLieFlat)
+{
+    Object prop = {Object::Type::prop, 0, 0, 0};
+    strcpy(prop.id, "desk");
+    CHECK(fabsf(walk_at_object(prop, {-5, 0}, {SAPP_KEYCODE_D}).x + 0.85f) <
+          0.01f);
+    strcpy(prop.id, "pavement");
+    CHECK(walk_at_object(prop, {-5, 0}, {SAPP_KEYCODE_D}).x > 10.0f);
+}
+
+TEST(Collisions, WalkingDiagonallyIsNotFaster)
+{
+    Object prop = {Object::Type::prop, 0, 0, 0};
+    Vector2 end =
+        walk_at_object(prop, {5, 5}, {SAPP_KEYCODE_D, SAPP_KEYCODE_W});
+    CHECK(fabsf(vector2_length(end - Vector2{5, 5}) - 24.0f) < 0.01f);
+}
+
+TEST(Collisions, SlidesAlongARowOfWalls)
+{
+    World world = World::create();
+    for (int x = -10; x < 40; x++)
+    {
+        world.first->place_object({Object::Type::wall, 0, (float)x, 2});
+    }
+    world.first->place_object({Object::Type::player, 0, 0, 0});
+    Playtest playtest = Playtest::create(world);
+    playtest.current = nullptr;
+    GuiTransition transition = GuiTransition::create();
+    Input input = {};
+    input.k[SAPP_KEYCODE_D].held = true;
+    input.k[SAPP_KEYCODE_W].held = true;
+    playtest.simulate(input, transition, 120);
+
+    // It gets as far as it would without the walls, 24 / sqrt(2).
+    CHECK(fabsf(player_position(playtest).x - 16.97f) < 0.05f);
+    CHECK(fabsf(player_position(playtest).y - 1.6f) < 0.01f);
+    playtest.destroy();
+}
+
+TEST(Collisions, NobodyWalksIntoThingsInTheSampleTown)
+{
+    Dispatcher disp = generate_sample_world();
+    int places = 0, walked = 0;
+    float deepest = 0;
+    for (int i = 0; i < 10; i++)
+    {
+        // Starts in the i-th place that has a player, if there are that many.
+        World world = disp.world.clone();
+        Place *start = nullptr;
+        int index = 0;
+        for (auto &place : iter(world.places))
+        {
+            for (auto &object : iter(place.objects))
+            {
+                if (object.type == Object::Type::player && index++ == i)
+                {
+                    start = &place;
+                }
+            }
+        }
+        if (!start)
+        {
+            world.destroy();
+            break;
+        }
+        world.first = world.current = start;
+        places++;
+
+        Playtest playtest = Playtest::create(world);
+        playtest.current = nullptr;
+        GuiTransition transition = GuiTransition::create();
+        Input input = {};
+        for (int second = 0; second < 60; second++)
+        {
+            playtest.simulate(input, transition, 60);
+            for (auto [id, npc] : iter(playtest.npcs))
+            {
+                walked += npc.path_index > 0;
+                Vector2 pos =
+                    rect_center(playtest.physics.bodies.get_assert(npc.body)
+                                    .area);
+                for (auto [other, body] : iter(playtest.physics.bodies))
+                {
+                    if (body.solid && !body.dynamic)
+                    {
+                        // How far the middle of the person is inside it
+                        Vector2 low = pos - body.area.pos;
+                        Vector2 high = body.area.pos + body.area.siz - pos;
+                        deepest = fmaxf(deepest, fminf(fminf(low.x, low.y),
+                                                       fminf(high.x, high.y)));
+                    }
+                }
+            }
+        }
+        playtest.destroy();
+    }
+    CHECK(places >= 5);
+    CHECK(walked > 100);
+    CHECK_EQ(deepest, 0.0f);
+    disp.destroy();
 }

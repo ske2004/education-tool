@@ -1,5 +1,6 @@
 #include "playtest.hpp"
 #include "catedu/core/storage/table.hpp"
+#include "catedu/genobj/prop.hpp"
 #include "catedu/gui/transition/transition.hpp"
 #include "catedu/scene/navigation.hpp"
 #include "catedu/scene/physics.hpp"
@@ -49,6 +50,18 @@ int show_yesno(UiPass &user, const char *msg)
     return -1;
 }
 
+// Characters collide as a square this wide, which is a bit less than a tile so
+// that they fit through gaps of one tile.
+#define CHARACTER_SIZE 0.8f
+// Characters give up on a path when the next point takes longer than this.
+#define STUCK_SECONDS 1.5f
+
+// The square around the middle of an object
+static Rect square_around(const Object &object, float size)
+{
+    return {object.x - size / 2, object.y - size / 2, size, size};
+}
+
 PhysicsWorld create_bodies(Place *parent, Place &place, TableId &player, Table<PlaytestNpc> &npcs)
 {
     PhysicsWorld physics = {};
@@ -63,7 +76,8 @@ PhysicsWorld create_bodies(Place *parent, Place &place, TableId &player, Table<P
         {
         case Object::Type::wall: {
             PhysicsBody body = {};
-            body.area = {obj.x + 0.5f, obj.y + 0.5f, 1, 1};
+            // The model of a wall isn't centered.
+            body.area = {obj.x, obj.y, 1, 1};
             body.solid = true;
             body.dynamic = false;
 
@@ -72,7 +86,7 @@ PhysicsWorld create_bodies(Place *parent, Place &place, TableId &player, Table<P
         break;
         case Object::Type::tree: {
             PhysicsBody body = {};
-            body.area = {obj.x - 1, obj.y - 1, 2, 2};
+            body.area = square_around(obj, 1.5f);
             body.solid = true;
             body.dynamic = false;
 
@@ -87,7 +101,7 @@ PhysicsWorld create_bodies(Place *parent, Place &place, TableId &player, Table<P
             if (!covered)
             {
                 PhysicsBody body = {};
-                body.area = {obj.x, obj.y, 1, 1};
+                body.area = square_around(obj, 1);
                 body.solid = true;
                 body.dynamic = false;
 
@@ -105,7 +119,7 @@ PhysicsWorld create_bodies(Place *parent, Place &place, TableId &player, Table<P
             physics.bodies.allocate(body);
 
             PhysicsBody door = {};
-            door.area = {obj.x, obj.y - 4.1f, 1, 1};
+            door.area = {obj.x - 0.5f, obj.y - 4.1f, 1, 1};
             door.solid = false;
             door.dynamic = false;
             door.userdata = obj.place;
@@ -116,7 +130,7 @@ PhysicsWorld create_bodies(Place *parent, Place &place, TableId &player, Table<P
         case Object::Type::animal:
         case Object::Type::npc: {
             PhysicsBody body = {};
-            body.area = {obj.x + 0.5f, obj.y + 0.5f, 1, 1};
+            body.area = square_around(obj, CHARACTER_SIZE);
             body.solid = true;
             body.dynamic = true; // NPCs are dynamic now
 
@@ -127,11 +141,27 @@ PhysicsWorld create_bodies(Place *parent, Place &place, TableId &player, Table<P
         break;
         case Object::Type::player: {
             PhysicsBody body = {};
-            body.area = {obj.x, obj.y, 1, 1};
+            body.area = square_around(obj, CHARACTER_SIZE);
             body.solid = true;
             body.dynamic = true;
 
             player = physics.bodies.allocate(body);
+        }
+        break;
+        case Object::Type::prop: {
+            // Props without a model are drawn as a box.
+            const PropModel *model = find_prop_model(obj.id);
+            Rect footprint =
+                model ? model->footprint : Rect{-0.4f, -0.4f, 0.8f, 0.8f};
+            if (footprint.siz.x > 0)
+            {
+                PhysicsBody body = {};
+                body.area = {Vector2{obj.x, obj.y} + footprint.pos,
+                             footprint.siz};
+                body.solid = true;
+
+                physics.bodies.allocate(body);
+            }
         }
         break;
         default:
@@ -142,7 +172,7 @@ PhysicsWorld create_bodies(Place *parent, Place &place, TableId &player, Table<P
     if (place.interior)
     {
         PhysicsBody door = {};
-        door.area = {0, -11, 2, 1};
+        door.area = {-1, -11, 2, 1};
         door.solid = false;
         door.dynamic = false;
         door.userdata = parent;
@@ -187,7 +217,9 @@ Playtest Playtest::create(World world)
 
     PhysicsWorld physics = create_bodies(nullptr, *world.first, player, npcs);
 
-    return {player, 0.0f, npcs, physics, world, nullptr, world.script->root, nullptr, {}};
+    Playtest playtest = {player, 0.0f, npcs, physics, world, nullptr, world.script->root, nullptr, {}};
+    playtest.find_blocked_points();
+    return playtest;
 }
 
 void Playtest::destroy()
@@ -244,6 +276,11 @@ void Playtest::step(Input &input, GuiTransition &transition)
         player_vz = 0.2f;
     }
 
+    // Diagonal steps are as long as straight ones.
+    if (vector2_length(movement) > 0)
+    {
+        movement = vector2_normalize(movement);
+    }
     movement *= 0.2f;
 
     if (world.current->interior)
@@ -252,7 +289,8 @@ void Playtest::step(Input &input, GuiTransition &transition)
     }
 
     PhysicsBody &player = physics.bodies.get_assert(this->player);
-    Object *under = world.current->get_object_at((int)floorf(player.area.pos.x), (int)floorf(player.area.pos.y));
+    Vector2 player_pos = rect_center(player.area);
+    Object *under = world.current->get_object_at((int)floorf(player_pos.x), (int)floorf(player_pos.y));
     if (under && under->type == Object::Type::road)
     {
         movement *= 1.25f;
@@ -278,7 +316,7 @@ void Playtest::step(Input &input, GuiTransition &transition)
     {
         if (obj.type == Object::Type::item)
         {
-            Rect area = {obj.x, obj.y, 1.0f, 1.0f};
+            Rect area = square_around(obj, 1);
             if (rect_vs_rect(player.area, area))
             {
                 if (obj.id[0] != '\0')
@@ -300,7 +338,7 @@ void Playtest::step(Input &input, GuiTransition &transition)
     for (auto [id, npc] : iter(this->npcs))
     {
         PhysicsBody &b = physics.bodies.get_assert(npc.body);
-        Vector2 pos = b.area.pos;
+        Vector2 pos = rect_center(b.area);
         
         if (npc.path_index >= npc.path_count) {
             if (npc.state == NpcState::going_to_work) {
@@ -341,7 +379,7 @@ void Playtest::step(Input &input, GuiTransition &transition)
                             // Pathfind to tile just outside the door
                             Vector2i end = {(int)roundf(target_building->x), (int)roundf(target_building->y - 5)}; 
                             
-                            std::vector<Vector2i> path = find_path(world.current, start, end);
+                            std::vector<Vector2i> path = find_path([&](Vector2i point) { return can_stand(point); }, start, end);
                             if (!path.empty()) {
                                 npc.path_count = std::min((int)path.size(), 32);
                                 npc.path_index = 0;
@@ -361,8 +399,8 @@ void Playtest::step(Input &input, GuiTransition &transition)
                         Vector2i start = {(int)roundf(pos.x), (int)roundf(pos.y)};
                         Vector2i end = {start.x + (rand() % 11 - 5), start.y + (rand() % 11 - 5)};
                         
-                        if (is_walkable(world.current, end)) {
-                            std::vector<Vector2i> path = find_path(world.current, start, end);
+                        if (can_stand(end)) {
+                            std::vector<Vector2i> path = find_path([&](Vector2i point) { return can_stand(point); }, start, end);
                             npc.path_count = std::min((int)path.size(), 32);
                             npc.path_index = 0;
                             for (int i = 0; i < npc.path_count; i++) {
@@ -378,8 +416,16 @@ void Playtest::step(Input &input, GuiTransition &transition)
             Vector2 diff = {target.x - pos.x, target.y - pos.y};
             float dist = vector2_length(diff);
             
+            npc.walking_time += 1.0f / STEPS_PER_SECOND;
             if (dist < 0.1f) {
                 npc.path_index++;
+                npc.walking_time = 0;
+            } else if (npc.walking_time > STUCK_SECONDS) {
+                // Somebody is in the way, so go elsewhere.
+                npc.path_count = npc.path_index = 0;
+                npc.walking_time = 0;
+                npc.state = NpcState::wandering;
+                npc.timer = 1.0f;
             } else {
                 Vector2 move = vector2_normalize(diff) * 0.05f;
                 npc.obj->motion.moved = move;
@@ -425,7 +471,7 @@ void Playtest::step(Input &input, GuiTransition &transition)
             } else if (closest_interactable->type == Object::Type::npc) {
                 Vector2 to_npc = Vector2{closest_interactable->x,
                                          closest_interactable->y} -
-                                 player.area.pos;
+                                 rect_center(player.area);
                 closest_interactable->motion.moved = {0, 0};
                 closest_interactable->motion.face(-to_npc);
                 if (player_object)
@@ -475,8 +521,9 @@ void Playtest::step(Input &input, GuiTransition &transition)
     {
         if (obj.type == Object::Type::player)
         {
-            obj.x = player.area.pos.x;
-            obj.y = player.area.pos.y;
+            Vector2 pos = rect_center(player.area);
+            obj.x = pos.x;
+            obj.y = pos.y;
             obj.z += player_vz;
             player_vz -= 0.015f; // gravity
             if (obj.z <= 0.0f) {
@@ -489,8 +536,9 @@ void Playtest::step(Input &input, GuiTransition &transition)
     for (auto [id, npc] : iter(this->npcs))
     {
         PhysicsBody &b = physics.bodies.get_assert(npc.body);
-        npc.obj->x = b.area.pos.x;
-        npc.obj->y = b.area.pos.y;
+        Vector2 pos = rect_center(b.area);
+        npc.obj->x = pos.x;
+        npc.obj->y = pos.y;
     }
 
     animate_characters();
@@ -508,9 +556,38 @@ void Playtest::animate_characters()
     }
 }
 
+void Playtest::find_blocked_points()
+{
+    blocked.clear();
+    for (auto [id, body] : iter(physics.bodies))
+    {
+        if (!body.solid || body.dynamic)
+        {
+            continue;
+        }
+
+        // The points where a character's square would overlap the body
+        Vector2 margin = {CHARACTER_SIZE / 2, CHARACTER_SIZE / 2};
+        Vector2 low = body.area.pos - margin;
+        Vector2 high = body.area.pos + body.area.siz + margin;
+        for (int y = (int)floorf(low.y) + 1; y < high.y; y++)
+        {
+            for (int x = (int)floorf(low.x) + 1; x < high.x; x++)
+            {
+                blocked.insert({x, y});
+            }
+        }
+    }
+}
+
+bool Playtest::can_stand(Vector2i point)
+{
+    return blocked.count({point.x, point.y}) == 0;
+}
+
 Object *Playtest::find_interactable()
 {
-    Vector2 pos = physics.bodies.get_assert(this->player).area.pos;
+    Vector2 pos = rect_center(physics.bodies.get_assert(this->player).area);
     Object *closest = nullptr;
     float min_dist = 5.0f;
 
@@ -940,6 +1017,7 @@ void Playtest::update(UiPass &user, Input &input, EditorCamera &camera,
         }
         this->npcs = {};
         physics = create_bodies(world.first, *world.current, this->player, this->npcs);
+        find_blocked_points();
 
         if (this->player == NULL_ID)
         {
@@ -948,7 +1026,8 @@ void Playtest::update(UiPass &user, Input &input, EditorCamera &camera,
 
         PhysicsBody &player = physics.bodies.get_assert(this->player);
 
-        camera.lockin({player.area.pos.x, 0, player.area.pos.y},
+        Vector2 pos = rect_center(player.area);
+        camera.lockin({pos.x, 0, pos.y},
                       world.current->interior ? 180.0f : 0);
         switch_target = nullptr;
     }

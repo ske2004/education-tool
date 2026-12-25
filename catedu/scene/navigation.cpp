@@ -42,6 +42,13 @@ bool is_walkable(Place *place, Vector2i pos) {
 
 std::vector<Vector2i> find_path(Place *place, Vector2i start, Vector2i end,
                                int max_iterations) {
+    return find_path([&](Vector2i pos) { return is_walkable(place, pos); },
+                     start, end, max_iterations);
+}
+
+std::vector<Vector2i> find_path(
+    const std::function<bool(Vector2i)> &walkable, Vector2i start,
+    Vector2i end, int max_iterations) {
     std::priority_queue<AStarNode, std::vector<AStarNode>, std::greater<AStarNode>> open_set;
     std::unordered_map<Vector2i, Vector2i, Vector2iHash> came_from;
     std::unordered_map<Vector2i, float, Vector2iHash> g_score;
@@ -74,7 +81,7 @@ std::vector<Vector2i> find_path(Place *place, Vector2i start, Vector2i end,
         Vector2i neighbors[4] = {{1,0}, {-1,0}, {0,1}, {0,-1}};
         for (auto n : neighbors) {
             Vector2i next = current + n;
-            if (!is_walkable(place, next)) continue;
+            if (!walkable(next)) continue;
             
             float tentative_g = g_score[current] + 1.0f;
             if (g_score.find(next) == g_score.end() || tentative_g < g_score[next]) {

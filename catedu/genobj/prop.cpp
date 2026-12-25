@@ -2,15 +2,31 @@
 #include <string.h>
 
 const PropModel PROP_MODELS[] = {
-    {"barrel", 0.5f},  {"car", 0.37f},      {"counter", 0.5f},
-    {"crate", 0.5f},   {"tile", 0.7f},      {"pavement", 0.7f},
-    {"woodtile", 0.7f}, {"wall", 0.5f},     {"wall_wood", 0.5f},
-    {"tree", 0.12f},   {"player", 0.5f},    {"npc", 0.5f},
-    {"bench", 0},      {"street_light", 0, "street_light_glow"},
-    {"trash_can", 0},  {"flower_pot", 0},   {"fountain", 0},
-    {"bookshelf", 0},  {"lantern", 0, "lantern_glow"},
-    {"desk", 0},       {"blackboard", 0},   {"microscope", 0},
-    {"globe", 0, nullptr, "globe_ball"},
+    {"barrel", 0.5f, nullptr, nullptr, {-0.57f, -0.57f, 1.14f, 1.14f}},
+    {"car", 0.37f, nullptr, nullptr, {-1, -1.56f, 2, 3.44f}},
+    {"counter", 0.5f, nullptr, nullptr, {-0.5f, -0.5f, 1, 1}},
+    {"crate", 0.5f, nullptr, nullptr, {-0.48f, -0.48f, 0.96f, 0.96f}},
+    {"tile", 0.7f},
+    {"pavement", 0.7f},
+    {"woodtile", 0.7f},
+    {"wall", 0.5f, nullptr, nullptr, {0.3f, -0.5f, 0.2f, 1}},
+    {"wall_wood", 0.5f, nullptr, nullptr, {0.3f, -0.5f, 0.2f, 1}},
+    {"tree", 0.12f, nullptr, nullptr, {-0.7f, -0.7f, 1.4f, 1.4f}},
+    {"player", 0.5f, nullptr, nullptr, {-0.4f, -0.4f, 0.8f, 0.8f}},
+    {"npc", 0.5f, nullptr, nullptr, {-0.4f, -0.4f, 0.8f, 0.8f}},
+    {"bench", 0, nullptr, nullptr, {-0.4f, -0.23f, 0.8f, 0.42f}},
+    // Only the pole, people can walk under the lamp.
+    {"street_light", 0, "street_light_glow", nullptr,
+     {-0.11f, -0.11f, 0.22f, 0.22f}},
+    {"trash_can", 0, nullptr, nullptr, {-0.2f, -0.2f, 0.4f, 0.4f}},
+    {"flower_pot", 0, nullptr, nullptr, {-0.24f, -0.24f, 0.48f, 0.48f}},
+    {"fountain", 0, nullptr, nullptr, {-0.8f, -0.8f, 1.6f, 1.6f}},
+    {"bookshelf", 0, nullptr, nullptr, {-0.47f, -0.17f, 0.94f, 0.34f}},
+    {"lantern", 0, "lantern_glow", nullptr, {-0.13f, -0.13f, 0.26f, 0.26f}},
+    {"desk", 0, nullptr, nullptr, {-0.45f, -0.25f, 0.9f, 0.5f}},
+    {"blackboard", 0, nullptr, nullptr, {-0.49f, -0.21f, 0.98f, 0.42f}},
+    {"microscope", 0, nullptr, nullptr, {-0.35f, -0.23f, 0.7f, 0.46f}},
+    {"globe", 0, nullptr, "globe_ball", {-0.27f, -0.27f, 0.54f, 0.54f}},
 };
 const size_t PROP_MODEL_COUNT = sizeof(PROP_MODELS) / sizeof(PROP_MODELS[0]);
 
