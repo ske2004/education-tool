@@ -32,3 +32,16 @@ jobs:
           version: 5.0.4
       - name: build
         run: ./scripts/build-wasm.sh
+  Test-Windows:
+    name: Test on Windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          lfs: true
+      - uses: ilammy/msvc-dev-cmd@v1
+      - name: unit tests
+        run: python build.py test
+      - name: build
+        run: python build.py build
