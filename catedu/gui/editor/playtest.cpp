@@ -17,6 +17,8 @@
 #define STEPS_PER_SECOND 60
 // After a long stall the simulation slows down instead of catching up.
 #define MAX_STEPS_PER_FRAME 6
+// How long an in-game day takes
+#define DAY_LENGTH_MINUTES 10
 
 int show_say(UiPass &user, const char *msg)
 {
@@ -197,8 +199,8 @@ int Playtest::advance_clock(double frame_duration)
     int steps = (int)this->due_steps;
     this->due_steps -= steps;
 
-    // 1 in-game hour every 5 seconds
-    this->world.time_of_day += steps / (5.0f * STEPS_PER_SECOND);
+    this->world.time_of_day +=
+        steps * 24.0f / (DAY_LENGTH_MINUTES * 60.0f * STEPS_PER_SECOND);
     if (this->world.time_of_day >= 24.0f) this->world.time_of_day -= 24.0f;
 
     return steps;

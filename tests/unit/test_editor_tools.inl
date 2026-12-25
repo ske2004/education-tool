@@ -1240,7 +1240,8 @@ TEST(Playtest, SpeedDoesNotDependOnFrameRate)
 
         // 120 steps of 0.2 tiles, give or take one step of rounding
         CHECK(fabsf(x - 24.0f) < 0.21f);
-        CHECK(fabsf(playtest.world.time_of_day - 12.4f) < 0.005f);
+        // A day takes 10 minutes, so 2 seconds are 0.08 hours
+        CHECK(fabsf(playtest.world.time_of_day - 12.08f) < 0.002f);
         playtest.destroy();
     }
 }
