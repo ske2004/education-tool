@@ -13,6 +13,10 @@ file(GLOB_RECURSE CATEDU_SRC_FILES "${CMAKE_CURRENT_SOURCE_DIR}/catedu/*.cpp" ${
 file(GLOB IMGUI_SRC_FILES "${CMAKE_CURRENT_SOURCE_DIR}/lib/imgui/*.cpp")
 list(APPEND CATEDU_SRC_FILES ${IMGUI_SRC_FILES})
 list(REMOVE_ITEM CATEDU_SRC_FILES ${CMAKE_CURRENT_SOURCE_DIR}/lib/umka/src/umka.c)
+if (EMSCRIPTEN)
+    # ENet doesn't compile for the web, and nothing uses it yet.
+    list(FILTER CATEDU_SRC_FILES EXCLUDE REGEX "/lib/lib-enet/")
+endif()
 
 if (${ENV_TYPE} MATCHES "UNITTEST")
     add_compile_definitions(RUN_TESTS)
@@ -60,3 +64,22 @@ target_include_directories(${PROJECT_NAME} PUBLIC lib/tau)
 target_include_directories(${PROJECT_NAME} PUBLIC lib/umka/src)
 target_include_directories(${PROJECT_NAME} PUBLIC lib/lib-enet/include)
 target_include_directories(${PROJECT_NAME} PUBLIC lib/imgui)
+
+# See scripts/build-wasm.sh
+if (EMSCRIPTEN)
+    set_target_properties(${PROJECT_NAME} PROPERTIES
+        OUTPUT_NAME index
+        SUFFIX .html
+        RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/bin/wasm-out)
+    target_link_options(${PROJECT_NAME} PRIVATE
+        "SHELL:--preload-file ${CMAKE_CURRENT_SOURCE_DIR}/assets@/assets"
+        "SHELL:--shell-file ${CMAKE_CURRENT_SOURCE_DIR}/scripts/shell.html"
+        -sASYNCIFY=1
+        -sSTACK_SIZE=8MB
+        -sFULL_ES3
+        -sINITIAL_MEMORY=64MB
+        -sALLOW_MEMORY_GROWTH=1
+        -sEXPORTED_FUNCTIONS=_malloc,_calloc,_free,_main
+        -sEXPORTED_RUNTIME_METHODS=FS)
+    target_link_libraries(${PROJECT_NAME} PRIVATE GL)
+endif()
