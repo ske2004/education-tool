@@ -826,7 +826,9 @@ void show_editor_ui(GuiEditor &editor, UiPass &user, ResourceSpec &resources,
                        : (!editor.playtesting ? editor.dispatcher.world.current
                                               : editor.playtest.world.current);
 
-    render_place(*place, renderer, resources, editor.dispatcher.world.time_of_day);
+    World &shown_world =
+        editor.playtesting ? editor.playtest.world : editor.dispatcher.world;
+    render_place(*place, renderer, resources, shown_world.time_of_day);
 
     renderer.end_pass();
 
