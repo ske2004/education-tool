@@ -42,6 +42,8 @@ struct GenRenderSink
 {
     Renderer *renderer;
     float time_of_day;
+    // How much of the shading to leave out, from 0 to 1.
+    float lightness;
 
     GenSink sink();
 };
@@ -58,8 +60,10 @@ void genobj_emit_object(GenSink sink, const GenResources &resources,
                         const GeneratedObject &object,
                         Matrix4 matrix = Matrix4::identity());
 
+// `spin` is how far a globe is turned, in degrees.
 void genobj_emit_prop(GenSink sink, const GenResources &resources,
-                      const char *id, Matrix4 matrix = Matrix4::identity());
+                      const char *id, Matrix4 matrix = Matrix4::identity(),
+                      float spin = 0);
 
 void genobj_render_object(Renderer &renderer, const GenResources &resources,
                           const GeneratedObject &object,

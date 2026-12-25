@@ -94,7 +94,7 @@ void emit_place_object(GenSink sink, const GenResources &resources,
 {
     if (object.type == Object::Type::prop)
     {
-        genobj_emit_prop(sink, resources, object.id, matrix);
+        genobj_emit_prop(sink, resources, object.id, matrix, object.spin);
         return;
     }
 
@@ -160,14 +160,30 @@ void emit_place_ground(GenSink sink, const GenResources &resources,
     }
 }
 
-void render_place(Place &place, Renderer &renderer, ResourceSpec &resources, float time_of_day)
+static bool blocks_closeup(const Object &object, const Object &closeup)
+{
+    return (object.type == Object::Type::player ||
+            object.type == Object::Type::npc ||
+            object.type == Object::Type::animal) &&
+           vector2_length({object.x - closeup.x, object.y - closeup.y}) < 3.0f;
+}
+
+void render_place(Place &place, Renderer &renderer, ResourceSpec &resources,
+                  float time_of_day, const Object *closeup)
 {
     GenResources gen_resources = get_genres(resources);
     GenRenderSink render = {&renderer, time_of_day};
+    // The sun is above, which would leave the front too dark to see well.
+    GenRenderSink render_closeup = {&renderer, time_of_day, 0.6f};
 
     for (auto &object : iter(place.objects))
     {
-        emit_place_object(render.sink(), gen_resources, object,
+        if (closeup && blocks_closeup(object, *closeup))
+        {
+            continue;
+        }
+        GenRenderSink &sink = &object == closeup ? render_closeup : render;
+        emit_place_object(sink.sink(), gen_resources, object,
                           place_object_matrix(object));
     }
 

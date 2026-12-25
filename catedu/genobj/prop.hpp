@@ -10,6 +10,8 @@ struct PropModel
     float y_offset;
     // The model of the part that shines at night, or null.
     const char *glow_id;
+    // The model of the ball that turns on a globe, or null.
+    const char *ball_id;
 };
 
 extern const PropModel PROP_MODELS[];

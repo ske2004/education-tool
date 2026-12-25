@@ -636,6 +636,13 @@ void show_editor_controls(UiPass &user, GuiEditor &editor,
                         {1, 1, 1, 1}, 1.1))
         {
             // TODO: Find a better way of handling playtest memory.
+            if (editor.playtest.closeup.globe)
+            {
+                Object &globe = *editor.playtest.closeup.globe;
+                editor.editor_camera.lockin(
+                    {globe.x, 0, globe.y},
+                    editor.dispatcher.world.current->interior ? 180.0f : 0);
+            }
             editor.playtesting = false;
             editor.playtest.destroy();
             editor.playtest = {};
@@ -895,7 +902,8 @@ void show_editor_ui(GuiEditor &editor, UiPass &user, ResourceSpec &resources,
 
     World &shown_world =
         editor.playtesting ? editor.playtest.world : editor.dispatcher.world;
-    render_place(*place, renderer, resources, shown_world.time_of_day);
+    render_place(*place, renderer, resources, shown_world.time_of_day,
+                 editor.playtesting ? editor.playtest.closeup.globe : nullptr);
 
     renderer.end_pass();
 

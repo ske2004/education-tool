@@ -9,8 +9,8 @@ const PropModel PROP_MODELS[] = {
     {"bench", 0},      {"street_light", 0, "street_light_glow"},
     {"trash_can", 0},  {"flower_pot", 0},   {"fountain", 0},
     {"bookshelf", 0},  {"lantern", 0, "lantern_glow"},
-    {"desk", 0},       {"blackboard", 0},   {"globe", 0},
-    {"microscope", 0},
+    {"desk", 0},       {"blackboard", 0},   {"microscope", 0},
+    {"globe", 0, nullptr, "globe_ball"},
 };
 const size_t PROP_MODEL_COUNT = sizeof(PROP_MODELS) / sizeof(PROP_MODELS[0]);
 

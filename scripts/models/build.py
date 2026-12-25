@@ -8,8 +8,8 @@ needs the Python version it was built for (3.13 for bpy 5.1-5.3):
     ~/.venvs/bpy/bin/python scripts/models/build.py bench       # just one
 
 Models are written in the engine's coordinates: Y is up, one unit is one tile
-and the ground is at y = 0. All of them share the colors in palette.png. A new
-prop also has to be listed in catedu/resources/resources.cpp and
+and the ground is at y = 0. All of them share the colors in palette.png, except
+for the globe's ball, which has a map drawn from continents.json. A new prop also has to be listed in catedu/resources/resources.cpp and
 catedu/genobj/prop.cpp.
 """
 
@@ -77,6 +77,7 @@ class Builder:
     def __init__(self):
         self.bm = bmesh.new()
         self.uv = self.bm.loops.layers.uv.new("UVMap")
+        self.texture = "palette.png"
 
     def _add(self, part, color, matrix):
         """Adds a part. `color` is a name or a function from a face to one."""
@@ -159,6 +160,38 @@ class Builder:
                 part.faces.new(list(dict.fromkeys(corners)))
         self._add(part, color, Matrix())
 
+    def map_ball(self, radius, texture, sides=48, rings=24):
+        """A ball around the origin, wrapped in a map of the world."""
+        self.texture = texture
+
+        def corner(column, row):
+            u, v = column / sides, row / rings
+            place = globe_direction(u * 360 - 180, v * 180 - 90) * radius
+            return place, (u, v)
+
+        verts = {}
+        for row in range(rings):
+            for column in range(sides):
+                corners = [
+                    corner(column, row),
+                    corner(column, row + 1),
+                    corner(column + 1, row + 1),
+                    corner(column + 1, row),
+                ]
+                # At the poles two of the corners are the same place.
+                if row == 0:
+                    del corners[3]
+                elif row == rings - 1:
+                    del corners[2]
+                face = []
+                for place, _ in corners:
+                    key = tuple(round(value, 5) + 0.0 for value in place)
+                    if key not in verts:
+                        verts[key] = self.bm.verts.new(place)
+                    face.append(verts[key])
+                for loop, (_, uv) in zip(self.bm.faces.new(face).loops, corners):
+                    loop[self.uv].uv = uv
+
     def export(self, name):
         bpy.ops.wm.read_factory_settings(use_empty=True)
         self.bm.transform(TO_BLENDER)
@@ -174,7 +207,7 @@ class Builder:
         material.use_nodes = True
         nodes = material.node_tree.nodes
         texture = nodes.new("ShaderNodeTexImage")
-        texture.image = bpy.data.images.load(str(OUT / "palette.png"))
+        texture.image = bpy.data.images.load(str(OUT / self.texture))
         shader = next(n for n in nodes if n.type == "BSDF_PRINCIPLED")
         shader.inputs["Roughness"].default_value = 0.5
         material.node_tree.links.new(
@@ -187,7 +220,7 @@ class Builder:
         bpy.ops.export_scene.gltf(
             filepath=str(path),
             export_format="GLTF_SEPARATE",
-            export_keep_originals=True,  # Refer to palette.png, don't copy it.
+            export_keep_originals=True,  # Refer to the texture, don't copy it.
             export_animations=False,
             export_yup=True,
         )
@@ -209,7 +242,8 @@ def check(path):
         not {"matrix", "translation", "rotation", "scale"} & node.keys(),
         "the loader ignores node transforms",
     )
-    require(gltf["images"][0].get("uri") == "palette.png", "must use palette.png")
+    texture = f"{path.stem}.png" if path.stem in MAPPED else "palette.png"
+    require(gltf["images"][0].get("uri") == texture, f"must use {texture}")
     require(len(gltf["meshes"][0]["primitives"]) == 1, "needs one primitive")
     primitive = gltf["meshes"][0]["primitives"][0]
     require(primitive.get("mode", 4) == 4, "must be made of triangles")
@@ -247,7 +281,7 @@ def check(path):
     low = [round(min(p[i] for p in positions), 3) for i in range(3)]
     high = [round(max(p[i] for p in positions), 3) for i in range(3)]
     require(
-        abs(low[1]) < 0.001 or path.stem.endswith("_glow"),
+        abs(low[1]) < 0.001 or path.stem.endswith(("_glow", "_ball")),
         f"doesn't rest on the ground: y starts at {low[1]}",
     )
     print(f"{path.stem}: {len(indices) // 3} triangles, from {low} to {high}")
@@ -431,29 +465,72 @@ def blackboard(b):
     chalk((0.06, 0.66), (0.15, 0.7), (0.22, 0.74), (0.3, 0.86))
 
 
-# Rough continents, as circles of (longitude, latitude, radius) in degrees.
-CONTINENTS = [
-    # North America and Greenland
-    (-100, 52, 20), (-98, 36, 13), (-150, 65, 9), (-73, 53, 9), (-103, 22, 7),
-    (-88, 14, 5), (-42, 73, 10),
-    # South America
-    (-60, -7, 16), (-72, 3, 8), (-62, -25, 11), (-69, -42, 8),
-    # Africa
-    (3, 18, 15), (22, 20, 14), (20, 2, 12), (24, -18, 13), (42, 7, 7),
-    # Europe
-    (18, 50, 11), (-4, 41, 6), (17, 64, 8), (38, 56, 13),
-    # Asia
-    (65, 55, 17), (95, 58, 20), (130, 62, 15), (165, 65, 9), (100, 36, 17),
-    (78, 20, 9), (45, 25, 9), (60, 35, 11), (103, 15, 7), (113, 0, 6),
-    # Australia and Antarctica
-    (134, -25, 14), (0, -90, 20),
-]  # fmt: skip
+# The colors that Montessori classrooms use for the continents.
+CONTINENT_COLORS = {
+    "Africa": 0x4CA64CFF,
+    "Antarctica": 0xF2F5F7FF,
+    "Asia": 0xF2C53DFF,
+    "Australia": 0x9C6237FF,
+    "Europe": 0xD8453EFF,
+    "North America": 0xF08A2CFF,
+    "South America": 0xE977A8FF,
+}
+URALS = 60  # The longitude where Russia goes from Europe to Asia
+
+
+def write_world_map(path, width=1024, height=512, detail=3):
+    """Draws the continents as a map with longitude across and latitude down.
+
+    continents.json has the outlines of countries from Natural Earth's 1:110m
+    map, which is in the public domain, grouped by continent. Each pixel is the
+    average of `detail` x `detail` points, for smooth coasts.
+    """
+    outlines = json.loads((Path(__file__).parent / "continents.json").read_text())
+    columns, rows = width * detail, height * detail
+    ocean = PALETTE["ocean"].to_bytes(4, "big")
+    points = [[ocean] * columns for _ in range(rows)]
+
+    for name, rings in outlines.items():
+        colors = [
+            CONTINENT_COLORS[
+                ("Europe" if x / columns * 360 - 180 < URALS else "Asia")
+                if name == "Russia"
+                else name
+            ].to_bytes(4, "big")
+            for x in range(columns)
+        ]
+        for ring in rings:
+            crossings = {}
+            for (x0, y0), (x1, y1) in zip(ring, ring[1:] + ring[:1]):
+                (x0, x1) = ((x + 180) / 360 * columns for x in (x0, x1))
+                (y0, y1) = ((90 - y) / 180 * rows for y in (y0, y1))
+                if y0 > y1:
+                    x0, y0, x1, y1 = x1, y1, x0, y0
+                for row in range(math.ceil(y0 - 0.5), math.ceil(y1 - 0.5)):
+                    x = x0 + (x1 - x0) * (row + 0.5 - y0) / (y1 - y0)
+                    crossings.setdefault(row, []).append(math.ceil(x - 0.5))
+            for row, ends in crossings.items():
+                ends.sort()
+                for start, end in zip(ends[::2], ends[1::2]):
+                    if 0 <= row < rows:
+                        points[row][start:end] = colors[start:end]
+
+    pixels = bytearray()
+    for y in range(0, rows, detail):
+        for x in range(0, columns, detail):
+            group = [c for row in points[y : y + detail] for c in row[x : x + detail]]
+            if group.count(group[0]) == len(group):
+                pixels += group[0]
+            else:
+                pixels += bytes(sum(channel) // len(group) for channel in zip(*group))
+    save_png(path, width, height, bytes(pixels))
 
 
 def globe_direction(longitude, latitude):
-    """Where a place is on the globe.
+    """Where a place is on the globe, with its axis pointing up.
 
-    Interiors show Africa, Europe and Asia, and outdoors shows the Americas.
+    Until the globe is turned, interiors show Africa, Europe and Asia, and
+    outdoors shows the Americas. catedu/genobj/globe.cpp has the same angle.
 
     The engine is left-handed: east is towards +X when looking along +Z.
     """
@@ -468,26 +545,18 @@ def globe_direction(longitude, latitude):
 
 
 def globe(b):
-    center, radius = Vector((0, 0.72, 0)), 0.27
+    # The stand. The ball is a model of its own, so that it can turn. The engine
+    # puts it at the same center and tilt, see catedu/genobj/globe.cpp.
+    center = Vector((0, 0.72, 0))
     tilt = Matrix.Rotation(math.radians(-23.4), 3, "Z")  # Like the Earth's axis
-    land = [
-        (tilt @ globe_direction(lon, lat), math.cos(math.radians(size)))
-        for lon, lat, size in CONTINENTS
-    ]
-
-    def color(face):
-        direction = (face.calc_center_median() - center).normalized()
-        is_land = any(direction.dot(middle) > limit for middle, limit in land)
-        return "leaf_light" if is_land else "ocean"
-
-    b.ball(center, (radius,) * 3, color, detail=4)
 
     def arc(degrees):
         angle = math.radians(degrees)
-        return center + tilt @ Vector((-math.sin(angle), math.cos(angle), 0)) * 0.31
+        return center + tilt @ Vector((math.sin(angle), math.cos(angle), 0)) * 0.31
 
-    for degrees in range(0, 180, 15):
-        b.tube(arc(degrees), arc(degrees + 15), 0.013, "book_yellow", sides=6)
+    # Goes around the side that passes over the top of the stand.
+    for degrees in range(0, 180, 5):
+        b.tube(arc(degrees), arc(degrees + 5), 0.013, "book_yellow", sides=6)
     for degrees in (0, 180):  # The pins at the poles
         inner = center + (arc(degrees) - center) * 0.8
         b.tube(inner, arc(degrees), 0.012, "book_yellow", sides=6)
@@ -497,6 +566,11 @@ def globe(b):
         "wood",
         sides=12,
     )
+
+
+def globe_ball(b):
+    write_world_map(OUT / "globe_ball.png")
+    b.map_ball(0.27, "globe_ball.png")
 
 
 def microscope(b):
@@ -523,7 +597,8 @@ def microscope(b):
 
 
 # A "_glow" model is the part of a prop that shines at night. The engine draws
-# it in the same place as the prop.
+# it in the same place as the prop. "globe_ball" is the part of the globe that
+# turns.
 MODELS = {
     "bench": bench,
     "street_light": street_light,
@@ -537,8 +612,12 @@ MODELS = {
     "desk": desk,
     "blackboard": blackboard,
     "globe": globe,
+    "globe_ball": globe_ball,
     "microscope": microscope,
 }
+
+# Models with a texture of their own
+MAPPED = {"globe_ball"}
 
 
 def main(names):

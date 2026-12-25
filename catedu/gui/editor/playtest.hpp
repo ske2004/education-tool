@@ -1,3 +1,4 @@
+#include "catedu/genobj/globe.hpp"
 #include "catedu/gui/editor/camera.hpp"
 #include "catedu/gui/transition/transition.hpp"
 #include "catedu/scene/physics.hpp"
@@ -26,6 +27,21 @@ struct PlaytestNpc
     NpcState state;
 };
 
+// The player looking at a globe from up close
+struct GlobeCloseup
+{
+    // Null when the player isn't looking at one.
+    Object *globe;
+    // The continent that the globe spins to or has landed on, -1 for none.
+    int continent;
+    bool spinning;
+    // Whether the player let the globe pick the continent.
+    bool surprise;
+    GlobeSpin spin;
+    // A bit for each continent the globe has landed on.
+    unsigned visited;
+};
+
 struct Playtest
 {
     TableId player;
@@ -45,6 +61,8 @@ struct Playtest
     bool enter_pending = false;
     bool jump_pending = false;
 
+    GlobeCloseup closeup = {};
+
     static Playtest create(World world);
     void destroy();
 
@@ -58,4 +76,14 @@ struct Playtest
     // dialogue starts.
     void simulate(Input &input, GuiTransition &transition, int steps);
     void step(Input &input, GuiTransition &transition);
+
+    // The closest object the player can use with E, or null.
+    Object *find_interactable();
+
+    void look_at_globe(Object *globe);
+    // Spins the globe that the player looks at. It lands on a continent they
+    // haven't seen yet when `continent` is -1.
+    void spin_globe(int continent = -1);
+    void advance_globe(int steps);
+    void show_globe(UiPass &user, Input &input, EditorCamera &camera);
 };

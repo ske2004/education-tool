@@ -19,6 +19,8 @@
 #define MAX_STEPS_PER_FRAME 6
 // How long an in-game day takes
 #define DAY_LENGTH_MINUTES 10
+// How long a globe spins before the camera moves to the continent it picked
+#define SURPRISE_SECONDS 2.5f
 
 int show_say(UiPass &user, const char *msg)
 {
@@ -212,7 +214,7 @@ void Playtest::simulate(Input &input, GuiTransition &transition, int steps)
                            input.k[SAPP_KEYCODE_E].pressed;
     this->jump_pending |= input.k[SAPP_KEYCODE_SPACE].pressed;
 
-    for (int i = 0; i < steps && !this->current; i++)
+    for (int i = 0; i < steps && !this->current && !this->closeup.globe; i++)
     {
         step(input, transition);
         this->enter_pending = false;
@@ -395,18 +397,7 @@ void Playtest::step(Input &input, GuiTransition &transition)
     player = physics.bodies.get_assert(this->player);
 
     if (enter && !switch_target) {
-        Object* closest_interactable = nullptr;
-        float min_dist = 5.0f; 
-        
-        for (auto &obj : iter(world.current->objects)) {
-            if (obj.type == Object::Type::building || obj.type == Object::Type::tree || obj.type == Object::Type::npc) {
-                float dist = vector2_length({obj.x - player.area.pos.x, obj.y - player.area.pos.y});
-                if (dist < min_dist) {
-                    min_dist = dist;
-                    closest_interactable = &obj;
-                }
-            }
-        }
+        Object* closest_interactable = find_interactable();
         
         if (closest_interactable) {
             if (closest_interactable->type == Object::Type::tree) {
@@ -415,6 +406,8 @@ void Playtest::step(Input &input, GuiTransition &transition)
                 if (world.player_inventory.remove_item("Wood", 1)) {
                     world.player_inventory.add_item("Coin", "Earned from work.", 5);
                 }
+            } else if (closest_interactable->type == Object::Type::prop) {
+                look_at_globe(closest_interactable);
             } else if (closest_interactable->type == Object::Type::npc) {
                 this->interaction_node = {};
                 this->interaction_node.type = ScriptNode::Type::say;
@@ -435,7 +428,7 @@ void Playtest::step(Input &input, GuiTransition &transition)
                                  "Librarian: Our town sundial was calibrated in 1892 using solar noon!");
                     } else if (strcmp(id, "Teacher") == 0) {
                         snprintf(this->interaction_node.say, sizeof(this->interaction_node.say),
-                                 "Teacher: The globe leans because Earth's axis is tilted. That tilt gives us seasons!");
+                                 "Teacher: The globe leans because Earth's axis is tilted. That tilt gives us seasons! Give it a spin.");
                     } else {
                         snprintf(this->interaction_node.say, sizeof(this->interaction_node.say),
                                  "%s: Hello traveler! Explore the buildings to learn more.", id);
@@ -473,6 +466,213 @@ void Playtest::step(Input &input, GuiTransition &transition)
         PhysicsBody &b = physics.bodies.get_assert(npc.body);
         npc.obj->x = b.area.pos.x;
         npc.obj->y = b.area.pos.y;
+    }
+}
+
+Object *Playtest::find_interactable()
+{
+    Vector2 pos = physics.bodies.get_assert(this->player).area.pos;
+    Object *closest = nullptr;
+    float min_dist = 5.0f;
+
+    for (auto &obj : iter(world.current->objects))
+    {
+        if (obj.type == Object::Type::building ||
+            obj.type == Object::Type::tree || obj.type == Object::Type::npc ||
+            (obj.type == Object::Type::prop && strcmp(obj.id, "globe") == 0))
+        {
+            float dist = vector2_length({obj.x - pos.x, obj.y - pos.y});
+            if (dist < min_dist)
+            {
+                min_dist = dist;
+                closest = &obj;
+            }
+        }
+    }
+
+    return closest;
+}
+
+// How high above the horizon to look at the globe from, in degrees. The view of
+// a continent is from above or below it, but not so much that the stand or the
+// ground gets in the way.
+static float closeup_elevation(int continent)
+{
+    return continent < 0
+               ? 15.0f
+               : clamp(CONTINENTS[continent].latitude, -27.0f, 35.0f);
+}
+
+// The direction from the globe to the camera
+static Vector3 closeup_direction(int continent, float yaw)
+{
+    float elevation = closeup_elevation(continent) * MATH_DEG_TO_RAD;
+    return Matrix4::rotate_y(-yaw * MATH_DEG_TO_RAD) *
+           Vector3{0, sinf(elevation), -cosf(elevation)};
+}
+
+void Playtest::look_at_globe(Object *globe)
+{
+    this->closeup = {};
+    this->closeup.globe = globe;
+    this->closeup.continent = -1;
+}
+
+void Playtest::spin_globe(int continent)
+{
+    GlobeCloseup &view = this->closeup;
+    if (!view.globe || view.spinning)
+    {
+        return;
+    }
+
+    view.surprise = continent < 0;
+    if (view.surprise)
+    {
+        if (view.visited == (1u << CONTINENT_COUNT) - 1)
+        {
+            // Seen them all, so start over but don't repeat the last one.
+            view.visited = 1u << view.continent;
+        }
+        do
+        {
+            continent = rand() % CONTINENT_COUNT;
+        } while (view.visited & (1u << continent));
+    }
+
+    float yaw = world.current->interior ? 180.0f : 0;
+    float landing = globe_spin_facing(CONTINENTS[continent].longitude,
+                                      closeup_direction(continent, yaw));
+    view.spin = GlobeSpin::create(view.globe->spin, landing);
+    view.continent = continent;
+    view.spinning = true;
+}
+
+void Playtest::advance_globe(int steps)
+{
+    GlobeCloseup &view = this->closeup;
+    if (!view.globe || !view.spinning)
+    {
+        return;
+    }
+
+    view.spin.time += (float)steps / STEPS_PER_SECOND;
+    view.globe->spin = view.spin.angle();
+    if (view.spin.done())
+    {
+        view.spinning = false;
+        view.visited |= 1u << view.continent;
+    }
+}
+
+void Playtest::show_globe(UiPass &user, Input &input, EditorCamera &camera)
+{
+    GlobeCloseup &view = this->closeup;
+
+    // While the globe picks, the camera waits so it doesn't give it away.
+    int shown = view.spinning && view.surprise &&
+                        view.spin.time < SURPRISE_SECONDS
+                    ? -1
+                    : view.continent;
+    float yaw = world.current->interior ? 180.0f : 0;
+    Vector3 center = Vector3{view.globe->x, view.globe->z, view.globe->y} +
+                     GLOBE_CENTER;
+    // Looks a bit below the globe, to leave room for the window.
+    Vector3 eye = center + closeup_direction(shown, yaw) * 1.25f -
+                  Vector3{0, 0.1f, 0};
+    camera.focus(eye, yaw, -closeup_elevation(shown));
+
+    char text[256];
+    if (view.spinning)
+    {
+        if (view.surprise)
+            snprintf(text, sizeof(text), "Where will it land?");
+        else
+            snprintf(text, sizeof(text), "Off to %s!",
+                     CONTINENTS[view.continent].name);
+    }
+    else
+    {
+        snprintf(text, sizeof(text), "%s",
+                 view.continent < 0
+                     ? "Pick a continent, or press E for a surprise."
+                     : CONTINENTS[view.continent].fact);
+    }
+
+    bool leave = input.k[SAPP_KEYCODE_ESCAPE].pressed;
+    for (int key : {SAPP_KEYCODE_W, SAPP_KEYCODE_A, SAPP_KEYCODE_S,
+                    SAPP_KEYCODE_D, SAPP_KEYCODE_UP, SAPP_KEYCODE_DOWN,
+                    SAPP_KEYCODE_LEFT, SAPP_KEYCODE_RIGHT})
+    {
+        leave |= input.k[key].pressed;
+    }
+
+    if (input.k[SAPP_KEYCODE_E].pressed || input.k[SAPP_KEYCODE_ENTER].pressed)
+    {
+        spin_globe();
+    }
+
+    const Vector2 size = {560, 150};
+    Vector2 screen =
+        Vector2{sapp_widthf(), sapp_heightf()} / user.state->dpi_scale;
+    WindowInfo info = {
+        view.continent >= 0 && !view.spinning
+            ? CONTINENTS[view.continent].name
+            : "Globe",
+        {{(screen.x - size.x) / 2, screen.y - size.y - 70}, size},
+        true};
+    window(user, info, [&] {
+        AutoLayoutElement column = {};
+        column.width.type = AutoLayoutDimension::autom;
+        column.height.type = AutoLayoutDimension::autom;
+        column.layout.type = AutoLayout::column;
+        AutoLayoutElement row = column;
+        row.layout.type = AutoLayout::row;
+
+        user.begin_generic(column, {}, {});
+        label_wrapped(user, text, size.x - 20, {1.5, 1.5});
+        if (!view.spinning)
+        {
+            int picked = -2;
+            user.begin_generic(row, {}, {});
+            for (int i = 0; i < CONTINENT_COUNT; i++)
+            {
+                if (i == 4)
+                {
+                    user.end_generic();
+                    user.begin_generic(row, {}, {});
+                }
+                if (button(user, CONTINENTS[i].name))
+                {
+                    picked = i;
+                }
+            }
+            user.end_generic();
+
+            user.begin_generic(row, {}, {});
+            if (button(user, "Surprise me", {0.8, 1.0, 0.8, 1.0}))
+            {
+                picked = -1;
+            }
+            leave |= button(user, "Step back");
+            user.end_generic();
+
+            if (picked >= -1)
+            {
+                spin_globe(picked);
+            }
+        }
+        user.end_generic();
+    });
+
+    if (leave)
+    {
+        // The globe doesn't keep spinning when nobody is looking.
+        if (view.spinning)
+        {
+            view.globe->spin = fmodf(view.spin.to, 360.0f);
+        }
+        this->closeup = {};
     }
 }
 
@@ -517,7 +717,7 @@ void Playtest::update(UiPass &user, Input &input, EditorCamera &camera,
         label(user, "Controls: WASD/Arrows Move | Space Jump | E/Enter Interact",
               {0.9f, 0.9f}, UiMakeBrush::make_solid(0xAAAAAAFF));
 
-        if (this->player != NULL_ID && this->world.current)
+        if (this->player != NULL_ID && this->world.current && !this->closeup.globe)
         {
             PhysicsBody &pbody = physics.bodies.get_assert(this->player);
             char context_hint[128] = "";
@@ -537,23 +737,7 @@ void Playtest::update(UiPass &user, Input &input, EditorCamera &camera,
             }
             else
             {
-                Object *closest_interactable = nullptr;
-                float min_dist = 5.0f;
-                for (auto &obj : iter(this->world.current->objects))
-                {
-                    if (obj.type == Object::Type::building ||
-                        obj.type == Object::Type::tree ||
-                        obj.type == Object::Type::npc)
-                    {
-                        float dist = vector2_length({obj.x - pbody.area.pos.x, obj.y - pbody.area.pos.y});
-                        if (dist < min_dist)
-                        {
-                            min_dist = dist;
-                            closest_interactable = &obj;
-                        }
-                    }
-                }
-
+                Object *closest_interactable = find_interactable();
                 if (closest_interactable)
                 {
                     if (closest_interactable->type == Object::Type::npc)
@@ -570,6 +754,10 @@ void Playtest::update(UiPass &user, Input &input, EditorCamera &camera,
                     else if (closest_interactable->type == Object::Type::building)
                     {
                         snprintf(context_hint, sizeof(context_hint), "[E / Enter] Deliver Wood (+5 Coins)");
+                    }
+                    else if (closest_interactable->type == Object::Type::prop)
+                    {
+                        snprintf(context_hint, sizeof(context_hint), "[E / Enter] Spin the globe");
                     }
                 }
             }
@@ -669,6 +857,13 @@ void Playtest::update(UiPass &user, Input &input, EditorCamera &camera,
 
     if (this->player == NULL_ID)
     {
+        return;
+    }
+
+    if (this->closeup.globe)
+    {
+        advance_globe(steps);
+        show_globe(user, input, camera);
         return;
     }
 

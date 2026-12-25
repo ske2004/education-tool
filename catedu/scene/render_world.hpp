@@ -15,4 +15,7 @@ void emit_place_object(GenSink sink, const GenResources &resources,
 // Emits the floor every place stands on.
 void emit_place_ground(GenSink sink, const GenResources &resources,
                        const Place &place);
-void render_place(Place &place, Renderer &renderer, ResourceSpec &resources, float time_of_day);
+// Characters around the `closeup` object aren't drawn, because they'd stand in
+// the way of a camera that looks at it from up close.
+void render_place(Place &place, Renderer &renderer, ResourceSpec &resources,
+                  float time_of_day, const Object *closeup = nullptr);

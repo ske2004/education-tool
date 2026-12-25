@@ -277,7 +277,7 @@ Dispatcher generate_sample_world()
     ScriptNode *school_event = script->create_place_event(school_interior);
     ScriptNode *school_say = script->append_node(ScriptNode::Type::say, school_event);
     strcpy(school_say->say,
-        "Welcome to Greenville School! Find the globe and the microscope, then talk to the Teacher to learn why Earth has seasons.");
+        "Welcome to Greenville School! Spin the globe and find the microscope, then talk to the Teacher to learn why Earth has seasons.");
 
     disp.dirty = true;
     return disp;

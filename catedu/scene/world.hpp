@@ -29,6 +29,8 @@ struct Object
     float x, y, z;
     Place *place;
     char id[32];
+    // How far a globe is turned, in degrees. It isn't saved.
+    float spin;
 };
 
 // The object type's name in exported files.

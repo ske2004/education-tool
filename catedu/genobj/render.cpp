@@ -1,4 +1,5 @@
 #include "render.hpp"
+#include "globe.hpp"
 #include "prop.hpp"
 #include "catedu/rendering/resource_spec.hpp"
 #include <math.h>
@@ -75,7 +76,8 @@ static void render_draw(void *user, const GenDraw &draw)
     Params vs_params = {};
     vs_params.color_mul = draw.color;
     vs_params.model = draw.matrix;
-    vs_params.lightness = draw.glow ? glow_strength(render->time_of_day) : 0;
+    vs_params.lightness = draw.glow ? glow_strength(render->time_of_day)
+                                   : render->lightness;
     apply_lighting(vs_params, render->time_of_day);
 
     render->renderer->render_model(*draw.model, vs_params);
@@ -112,22 +114,24 @@ void genobj_emit_object(GenSink sink, const GenResources &resources,
 }
 
 void genobj_emit_prop(GenSink sink, const GenResources &resources,
-                      const char *id, Matrix4 matrix)
+                      const char *id, Matrix4 matrix, float spin)
 {
     if (const PropModel *prop = find_prop_model(id))
     {
-        for (const char *name : {prop->id, prop->glow_id})
+        for (const char *name : {prop->id, prop->glow_id, prop->ball_id})
         {
             if (!name)
             {
                 continue;
             }
 
+            Matrix4 part = name == prop->ball_id
+                               ? globe_ball_matrix(spin)
+                               : Matrix4::translate({0, prop->y_offset, 0});
             TableId model_id = resources.spec->find_model_by_name(name);
             sink.draw(sink.user,
                       {&resources.spec->models.get_assert(model_id).model, name,
-                       matrix * Matrix4::translate({0, prop->y_offset, 0}),
-                       {1, 1, 1, 1},
+                       matrix * part, {1, 1, 1, 1},
                        name == prop->glow_id});
         }
     }

@@ -399,7 +399,26 @@ TEST(Props, EveryPropHasAModel)
         int submodel = 0;
         CHECK_TRUE(!PROP_MODELS[i].glow_id ||
                    find_model_source(PROP_MODELS[i].glow_id, &path, &submodel));
+        CHECK_TRUE(!PROP_MODELS[i].ball_id ||
+                   find_model_source(PROP_MODELS[i].ball_id, &path, &submodel));
     }
+}
+
+TEST(GltfExport, GlobeHasASeparateBallToSpin)
+{
+    World world = World::create();
+    REQUIRE_TRUE(world.first->place_object(make_prop("globe", 0, 0)));
+
+    cgltf_data *data = export_and_parse(world);
+    REQUIRE_TRUE(data);
+    cgltf_node *ball = find_node(data, "globe_ball");
+    REQUIRE_TRUE(ball && ball->mesh);
+    float matrix[16];
+    cgltf_node_transform_local(ball, matrix);
+    CHECK(fabsf(matrix[13] - GLOBE_CENTER.y) < 0.001f);
+
+    cgltf_free(data);
+    world.destroy();
 }
 
 TEST(GltfExport, OnlyTheGlassOfLampsGlows)

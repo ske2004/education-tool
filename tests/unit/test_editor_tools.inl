@@ -1318,3 +1318,112 @@ TEST(Playtest, LongStallIsNotCaughtUp)
     CHECK(x < 1.3f);
     playtest.destroy();
 }
+
+// The direction to a camera that looks at a globe from above the horizon
+static Vector3 make_viewer(float yaw, float elevation)
+{
+    return Matrix4::rotate_y(-yaw * MATH_DEG_TO_RAD) *
+           Vector3{0, sinf(elevation * MATH_DEG_TO_RAD),
+                   -cosf(elevation * MATH_DEG_TO_RAD)};
+}
+
+TEST(Globe, LandsWithTheContinentTowardsTheViewer)
+{
+    for (float yaw : {0.0f, 180.0f})
+    {
+        for (float elevation : {-20.0f, 0.0f, 35.0f})
+        {
+            Vector3 viewer = make_viewer(yaw, elevation);
+            for (const Continent &place : CONTINENTS)
+            {
+                float spin = globe_spin_facing(place.longitude, viewer);
+                CHECK(spin >= 0.0f && spin < 360.0f);
+
+                // Turning it either way moves the continent further away.
+                float facing = vector3_dot(
+                    viewer, globe_place_direction(spin, place.longitude,
+                                                  place.latitude));
+                for (float turn : {-90.0f, -10.0f, 10.0f, 90.0f, 180.0f})
+                {
+                    CHECK(facing >
+                          vector3_dot(viewer, globe_place_direction(
+                                                  spin + turn, place.longitude,
+                                                  place.latitude)));
+                }
+            }
+        }
+    }
+}
+
+TEST(Globe, SpinsEastAndSlowsDown)
+{
+    // From the front, east is to the right.
+    CHECK(globe_place_direction(10, -140, 0).x >
+          globe_place_direction(0, -140, 0).x);
+
+    GlobeSpin spin = GlobeSpin::create(350, 10);
+    CHECK(fabsf(spin.to - spin.from - 740.0f) < 0.01f);
+    CHECK(fabsf(spin.angle() - 350.0f) < 0.01f);
+
+    spin.time = 100;
+    CHECK(spin.done());
+    CHECK(fabsf(spin.angle() - 10.0f) < 0.01f);
+}
+
+TEST(Playtest, GlobeLandsOnThePickedContinent)
+{
+    World world = World::create();
+    world.first->place_object({Object::Type::player, 0, 0, 0});
+    Object prop = {Object::Type::prop, 0, 2, 0};
+    strcpy(prop.id, "globe");
+    world.first->place_object(prop);
+    strcpy(prop.id, "desk");
+    prop.x = 1;
+    world.first->place_object(prop);
+
+    Playtest playtest = Playtest::create(world);
+    playtest.current = nullptr;
+    GuiTransition transition = GuiTransition::create();
+    Input input = {};
+    input.k[SAPP_KEYCODE_E].pressed = true;
+    playtest.simulate(input, transition, 1);
+
+    // The desk is closer, but there's nothing to do with it.
+    GlobeCloseup &view = playtest.closeup;
+    REQUIRE_TRUE(view.globe != nullptr);
+    CHECK_STREQ(view.globe->id, "globe");
+
+    // The world waits while the player looks at the globe.
+    input = {};
+    input.k[SAPP_KEYCODE_D].held = true;
+    playtest.simulate(input, transition, 10);
+    CHECK(playtest.physics.bodies.get_assert(playtest.player).area.pos.x == 0);
+
+    playtest.spin_globe(3);
+    CHECK_STREQ(CONTINENTS[view.continent].name, "Australia");
+    playtest.advance_globe(60);
+    CHECK(view.spinning);
+    playtest.spin_globe(0); // Does nothing until it lands
+    CHECK_EQ(view.continent, 3);
+    playtest.advance_globe(240);
+    CHECK_FALSE(view.spinning);
+
+    Vector3 australia = globe_place_direction(view.globe->spin, 134, -25);
+    CHECK(vector3_dot(australia, make_viewer(0, -20)) > 0.9f);
+
+    // Surprises go through the other continents before any repeats.
+    for (int i = 0; i < CONTINENT_COUNT - 1; i++)
+    {
+        unsigned before = view.visited;
+        playtest.spin_globe();
+        playtest.advance_globe(300);
+        CHECK(view.visited != before);
+    }
+    CHECK_EQ(view.visited, (1u << CONTINENT_COUNT) - 1);
+
+    int last = view.continent;
+    playtest.spin_globe();
+    CHECK(view.continent != last);
+
+    playtest.destroy();
+}
