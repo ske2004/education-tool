@@ -346,10 +346,10 @@ void label(UiPass &user, const char *text, Vector2 scale, UiBrush style)
     user.layout.add_element(user.current_node, el);
 }
 
-void label_wrapped(UiPass &user, const char *text, float max_width,
-                   Vector2 scale, UiBrush style)
+// Copies the text to `buf` with line breaks that keep it within `max_width`.
+static void wrap_text(UiPass &user, const char *text, float max_width,
+                      Vector2 scale, char (&buf)[1024])
 {
-    char buf[1024];
     buf[0] = 0;
     size_t buf_len = 0;
 
@@ -404,7 +404,13 @@ void label_wrapped(UiPass &user, const char *text, float max_width,
         }
     }
     buf[buf_len] = 0;
+}
 
+void label_wrapped(UiPass &user, const char *text, float max_width,
+                   Vector2 scale, UiBrush style)
+{
+    char buf[1024];
+    wrap_text(user, text, max_width, scale, buf);
     label(user, buf, scale, style);
 }
 
@@ -490,8 +496,16 @@ static void msgbox_icon(UiPass &user, uint32_t color1, uint32_t color2,
     user.end_generic();
 }
 
+Rect bottom_window_rect(UiPass &user, Vector2 size)
+{
+    Vector2 screen =
+        Vector2{sapp_widthf(), sapp_heightf()} / user.state->dpi_scale;
+    // The size doesn't include the title bar.
+    return {{(screen.x - size.x) / 2, screen.y - size.y - 70}, size};
+}
+
 int msgbox(UiPass &user, const char *title, const char *text, MsgBoxType type,
-           const char *buttons[])
+           const char *buttons[], bool at_bottom)
 {
     Rect scaled_screen_rect = Rect{
         {0, 0}, Vector2{sapp_widthf(), sapp_heightf()} / user.state->dpi_scale};
@@ -500,6 +514,16 @@ int msgbox(UiPass &user, const char *title, const char *text, MsgBoxType type,
 
     WindowInfo winfo = {
         title, rect_center_rect(scaled_screen_rect, {0, 0, 450, 200}), true};
+    if (at_bottom)
+    {
+        // Grows with the text, so that the buttons always fit below it.
+        char buf[1024];
+        wrap_text(user, text, 510, {1.5, 1.5}, buf);
+        float text_height =
+            user.state->font.bounds_text_utf8({0, 0}, buf, {1.5, 1.5}).siz.y;
+        winfo.rect = bottom_window_rect(
+            user, {560, std::max(text_height, 40.0f) + 50});
+    }
     window(user, winfo, [&] {
         user.begin_generic(make_auto({AutoLayout::column}, {0, 0}), {}, {});
 
@@ -519,7 +543,7 @@ int msgbox(UiPass &user, const char *title, const char *text, MsgBoxType type,
             break;
         }
 
-        label_wrapped(user, text, 400, {1.5, 1.5});
+        label_wrapped(user, text, winfo.rect.siz.x - 50, {1.5, 1.5});
 
         user.end_generic();
         user.begin_generic(make_auto({AutoLayout::row}), {}, {});

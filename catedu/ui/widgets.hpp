@@ -49,6 +49,11 @@ void label_wrapped(UiPass &user, const char *text, float max_width,
                    Vector2 scale = {1, 1},
                    UiBrush style = {{0, 0, 0, 255}, {0, 0, 0, 255}});
 
+/// @returns The place of a window in the middle of the bottom of the screen,
+/// where it doesn't cover the characters.
+Rect bottom_window_rect(UiPass &user, Vector2 size);
+
+/// @param at_bottom Puts it at the bottom of the screen, not in the middle.
 /// @returns Which button was pressed. -1 if none.
 int msgbox(UiPass &user, const char *title, const char *text, MsgBoxType type,
-           const char *buttons[]);
+           const char *buttons[], bool at_bottom = false);

@@ -25,7 +25,7 @@
 int show_say(UiPass &user, const char *msg)
 {
     const char *btns[] = {"Next", NULL};
-    switch (msgbox(user, "Dialog", msg, MsgBoxType::Info, btns))
+    switch (msgbox(user, "Dialog", msg, MsgBoxType::Info, btns, true))
     {
     case 0:
         return 0;
@@ -37,7 +37,7 @@ int show_say(UiPass &user, const char *msg)
 int show_yesno(UiPass &user, const char *msg)
 {
     const char *btns[] = {"Yes", "No", NULL};
-    switch (msgbox(user, "Dialog", msg, MsgBoxType::Info, btns))
+    switch (msgbox(user, "Dialog", msg, MsgBoxType::Info, btns, true))
     {
     case 0:
         return 0;
@@ -652,13 +652,11 @@ void Playtest::show_globe(UiPass &user, Input &input, EditorCamera &camera)
     }
 
     const Vector2 size = {560, 150};
-    Vector2 screen =
-        Vector2{sapp_widthf(), sapp_heightf()} / user.state->dpi_scale;
     WindowInfo info = {
         view.continent >= 0 && !view.spinning
             ? CONTINENTS[view.continent].name
             : "Globe",
-        {{(screen.x - size.x) / 2, screen.y - size.y - 70}, size},
+        bottom_window_rect(user, size),
         true};
     window(user, info, [&] {
         AutoLayoutElement column = {};
