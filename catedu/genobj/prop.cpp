@@ -9,12 +9,15 @@ const PropModel PROP_MODELS[] = {
     {"bench", 0},      {"street_light", 0},
     {"trash_can", 0},  {"flower_pot", 0},   {"fountain", 0},
     {"bookshelf", 0},  {"lantern", 0},
+    {"desk", 0},       {"blackboard", 0},   {"globe", 0},
+    {"microscope", 0},
 };
 const size_t PROP_MODEL_COUNT = sizeof(PROP_MODELS) / sizeof(PROP_MODELS[0]);
 
 const char *const PROP_IDS[] = {
     "bench",   "trash_can", "street_light", "flower_pot", "fountain",
-    "bookshelf", "lantern",
+    "bookshelf", "lantern", "desk",         "blackboard", "globe",
+    "microscope",
     "barrel",  "car",       "counter",      "crate",      "tile",
     "pavement", "woodtile", "wall",         "wall_wood",  "tree",
     "player",  "npc",

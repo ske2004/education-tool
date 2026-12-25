@@ -48,6 +48,9 @@ PALETTE = {
     "book_blue": 0x2F5FA8FF,
     "book_green": 0x3B8052FF,
     "book_yellow": 0xE0A93BFF,
+    "white": 0xECEFF1FF,
+    "board": 0x2C5A47FF,
+    "ocean": 0x2F78C4FF,
 }
 CELLS = 8  # The palette is a grid of CELLS x CELLS colors...
 CELL_PX = 8  # ...each a square this wide, so filtering doesn't mix them.
@@ -76,12 +79,14 @@ class Builder:
         self.uv = self.bm.loops.layers.uv.new("UVMap")
 
     def _add(self, part, color, matrix):
-        cell = list(PALETTE).index(color)
-        u = (cell % CELLS + 0.5) / CELLS
-        v = 1 - (cell // CELLS + 0.5) / CELLS  # Blender's v points up.
+        """Adds a part. `color` is a name or a function from a face to one."""
         part.transform(matrix)
+        part.normal_update()
         verts = {vert: self.bm.verts.new(vert.co) for vert in part.verts}
         for face in part.faces:
+            cell = list(PALETTE).index(color(face) if callable(color) else color)
+            u = (cell % CELLS + 0.5) / CELLS
+            v = 1 - (cell // CELLS + 0.5) / CELLS  # Blender's v points up.
             new_face = self.bm.faces.new([verts[vert] for vert in face.verts])
             for loop in new_face.loops:
                 loop[self.uv].uv = (u, v)
@@ -114,10 +119,10 @@ class Builder:
         rotation = (end - start).to_track_quat("Z", "Y").to_matrix().to_4x4()
         self._add(part, color, Matrix.Translation((start + end) / 2) @ rotation)
 
-    def ball(self, center, size, color):
+    def ball(self, center, size, color, detail=1):
         """A low-poly ball. `size` is its radius along each axis."""
         part = bmesh.new()
-        bmesh.ops.create_icosphere(part, subdivisions=1, radius=1)
+        bmesh.ops.create_icosphere(part, subdivisions=detail, radius=1)
         bmesh.ops.scale(part, vec=size, verts=part.verts)
         self._add(part, color, Matrix.Translation(center))
 
@@ -359,6 +364,142 @@ def lantern(b):
     b.ball((0, 0.965, 0), (0.03, 0.03, 0.03), "metal_dark")
 
 
+def desk(b):
+    b.box((0, 0.5, 0), (0.9, 0.04, 0.5), "wood")
+    b.box((0, 0.4, 0.02), (0.74, 0.02, 0.36), "metal", bevel=0)  # Shelf
+    for x in (-0.38, 0.38):
+        b.box((x, 0.4, 0), (0.03, 0.16, 0.42), "metal", bevel=0)
+        for z in (-0.19, 0.19):
+            b.box((x, 0.17, z), (0.04, 0.34, 0.04), "metal", bevel=0)
+            b.box((x, 0.01, z), (0.055, 0.02, 0.055), "metal_dark", bevel=0)
+    # An open notebook, a pencil and a closed book
+    b.box((-0.12, 0.5235, -0.05), (0.3, 0.007, 0.21), "book_blue", bevel=0)
+    for x in (-0.19, -0.05):
+        b.box((x, 0.531, -0.05), (0.132, 0.01, 0.19), "white", bevel=0)
+    b.tube((0.08, 0.53, -0.14), (0.13, 0.53, 0.04), 0.009, "book_yellow", sides=6)
+    b.box((0.29, 0.54, 0.05), (0.17, 0.04, 0.23), "book_red", bevel=0)
+
+
+def blackboard(b):
+    # Faces -Z, towards the default camera.
+    b.box((0, 0.86, 0), (0.88, 0.66, 0.03), "board", bevel=0)
+    for y in (0.51, 1.21):
+        b.box((0, y, 0), (0.96, 0.05, 0.05), "wood")
+    for x in (-0.455, 0.455):
+        b.box((x, 0.67, 0), (0.05, 1.34, 0.05), "wood")
+        b.box((x, 0.025, 0), (0.06, 0.05, 0.42), "wood_dark")
+    b.box((0, 0.24, 0), (0.86, 0.04, 0.03), "wood", bevel=0)
+    b.box((0, 0.535, -0.05), (0.8, 0.02, 0.06), "wood_dark", bevel=0)  # Tray
+    b.box((-0.2, 0.552, -0.055), (0.07, 0.015, 0.015), "white", bevel=0)
+    b.box((0.2, 0.56, -0.05), (0.1, 0.03, 0.04), "book_blue", bevel=0)
+
+    def chalk(*points):
+        for (x0, y0), (x1, y1) in zip(points, points[1:]):
+            b.tube((x0, y0, -0.016), (x1, y1, -0.016), 0.006, "white", sides=4)
+
+    # "1 + 2 = 3" above a right triangle and a rising graph
+    chalk((-0.35, 1.07), (-0.32, 1.1), (-0.32, 0.98))
+    chalk((-0.23, 1.04), (-0.15, 1.04))
+    chalk((-0.19, 1.08), (-0.19, 1.0))
+    chalk((-0.07, 1.1), (0, 1.1), (0, 1.04), (-0.07, 0.98), (0.01, 0.98))
+    chalk((0.09, 1.06), (0.17, 1.06))
+    chalk((0.09, 1.02), (0.17, 1.02))
+    chalk((0.25, 1.1), (0.33, 1.1), (0.33, 0.98), (0.25, 0.98))
+    chalk((0.27, 1.04), (0.33, 1.04))
+    chalk((-0.32, 0.64), (-0.08, 0.64), (-0.32, 0.88), (-0.32, 0.64))
+    chalk((0.06, 0.88), (0.06, 0.64), (0.34, 0.64))
+    chalk((0.06, 0.66), (0.15, 0.7), (0.22, 0.74), (0.3, 0.86))
+
+
+# Rough continents, as circles of (longitude, latitude, radius) in degrees.
+CONTINENTS = [
+    # North America and Greenland
+    (-100, 52, 20), (-98, 36, 13), (-150, 65, 9), (-73, 53, 9), (-103, 22, 7),
+    (-88, 14, 5), (-42, 73, 10),
+    # South America
+    (-60, -7, 16), (-72, 3, 8), (-62, -25, 11), (-69, -42, 8),
+    # Africa
+    (3, 18, 15), (22, 20, 14), (20, 2, 12), (24, -18, 13), (42, 7, 7),
+    # Europe
+    (18, 50, 11), (-4, 41, 6), (17, 64, 8), (38, 56, 13),
+    # Asia
+    (65, 55, 17), (95, 58, 20), (130, 62, 15), (165, 65, 9), (100, 36, 17),
+    (78, 20, 9), (45, 25, 9), (60, 35, 11), (103, 15, 7), (113, 0, 6),
+    # Australia and Antarctica
+    (134, -25, 14), (0, -90, 20),
+]  # fmt: skip
+
+
+def globe_direction(longitude, latitude):
+    """Where a place is on the globe, with Africa facing the default camera.
+
+    The engine is left-handed: east is towards +X when looking along +Z.
+    """
+    angle, height = math.radians(longitude - 15), math.radians(latitude)
+    return Vector(
+        (
+            math.sin(angle) * math.cos(height),
+            math.sin(height),
+            -math.cos(angle) * math.cos(height),
+        )
+    )
+
+
+def globe(b):
+    center, radius = Vector((0, 0.72, 0)), 0.27
+    tilt = Matrix.Rotation(math.radians(-23.4), 3, "Z")  # Like the Earth's axis
+    land = [
+        (tilt @ globe_direction(lon, lat), math.cos(math.radians(size)))
+        for lon, lat, size in CONTINENTS
+    ]
+
+    def color(face):
+        direction = (face.calc_center_median() - center).normalized()
+        is_land = any(direction.dot(middle) > limit for middle, limit in land)
+        return "leaf_light" if is_land else "ocean"
+
+    b.ball(center, (radius,) * 3, color, detail=4)
+
+    def arc(degrees):
+        angle = math.radians(degrees)
+        return center + tilt @ Vector((-math.sin(angle), math.cos(angle), 0)) * 0.31
+
+    for degrees in range(0, 180, 15):
+        b.tube(arc(degrees), arc(degrees + 15), 0.013, "book_yellow", sides=6)
+    for degrees in (0, 180):  # The pins at the poles
+        inner = center + (arc(degrees) - center) * 0.8
+        b.tube(inner, arc(degrees), 0.012, "book_yellow", sides=6)
+    b.lathe(
+        [(0, 0), (0.2, 0), (0.2, 0.04), (0.06, 0.08), (0.035, 0.2), (0.05, 0.28)]
+        + [(0.03, 0.34), (0.03, 0.42), (0, 0.42)],
+        "wood",
+        sides=12,
+    )
+
+
+def microscope(b):
+    # A small lab table
+    b.box((0, 0.48, 0), (0.7, 0.04, 0.46), "white")
+    for x in (-0.31, 0.31):
+        for z in (-0.19, 0.19):
+            b.box((x, 0.23, z), (0.04, 0.46, 0.04), "metal", bevel=0)
+    b.box((0, 0.16, 0), (0.6, 0.025, 0.36), "metal", bevel=0)
+
+    # The microscope, seen from the side
+    b.box((0.02, 0.52, 0), (0.28, 0.04, 0.2), "metal_dark")
+    b.box((0.12, 0.67, 0), (0.05, 0.28, 0.07), "white")
+    b.box((0.06, 0.825, 0), (0.17, 0.05, 0.07), "white")
+    b.box((0, 0.645, 0), (0.2, 0.02, 0.16), "metal_dark", bevel=0)  # Stage
+    b.box((-0.01, 0.658, 0), (0.05, 0.006, 0.13), "water", bevel=0)  # Slide
+    b.tube((-0.01, 0.54, 0), (-0.01, 0.6, 0), 0.035, "lamp", end_radius=0.025)
+    b.tube((-0.01, 0.68, 0), (-0.01, 0.76, 0), 0.016, "metal", end_radius=0.028)
+    b.tube((-0.01, 0.76, 0), (-0.01, 0.86, 0), 0.045, "metal_dark")
+    b.tube((-0.01, 0.85, 0), (-0.09, 0.98, 0), 0.034, "white")
+    b.tube((-0.085, 0.97, 0), (-0.115, 1.02, 0), 0.042, "metal_dark")
+    for z in (-0.05, 0.05):  # Focus knobs
+        b.tube((0.12, 0.6, z * 0.6), (0.12, 0.6, z * 1.4), 0.032, "metal")
+
+
 MODELS = {
     "bench": bench,
     "street_light": street_light,
@@ -367,6 +508,10 @@ MODELS = {
     "fountain": fountain,
     "bookshelf": bookshelf,
     "lantern": lantern,
+    "desk": desk,
+    "blackboard": blackboard,
+    "globe": globe,
+    "microscope": microscope,
 }
 
 

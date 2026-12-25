@@ -34,7 +34,11 @@ const ModelProto model_protos[] = {
     {"flower_pot", "./assets/models/flower_pot.gltf"},
     {"fountain", "./assets/models/fountain.gltf"},
     {"bookshelf", "./assets/models/bookshelf.gltf"},
-    {"lantern", "./assets/models/lantern.gltf"}};
+    {"lantern", "./assets/models/lantern.gltf"},
+    {"desk", "./assets/models/desk.gltf"},
+    {"blackboard", "./assets/models/blackboard.gltf"},
+    {"globe", "./assets/models/globe.gltf"},
+    {"microscope", "./assets/models/microscope.gltf"}};
 
 ResourceSpec load_resource_spec()
 {
