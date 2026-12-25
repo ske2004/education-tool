@@ -834,6 +834,47 @@ TEST(EditorRaycast, SkywardCameraDoesNotPlaceOrCrash)
     disp.destroy();
 }
 
+TEST(Navigation, WalkabilityMatchesTheObjectsOnEveryTile)
+{
+    Dispatcher disp = generate_sample_world();
+    Object *tree = nullptr;
+    for (auto &object : iter(disp.world.first->objects))
+    {
+        if (object.type == Object::Type::tree)
+        {
+            tree = &object;
+        }
+    }
+    CHECK(tree != nullptr);
+    Vector2i removed = {(int)tree->x, (int)tree->y};
+    CHECK_FALSE(is_walkable(disp.world.first, removed));
+    disp.world.first->remove_object(removed.x, removed.y);
+    CHECK_TRUE(is_walkable(disp.world.first, removed));
+
+    int blocked = 0;
+    for (auto &place : iter(disp.world.places))
+    {
+        for (int y = -40; y <= 40; y++)
+        {
+            for (int x = -40; x <= 40; x++)
+            {
+                Object *object = place.get_object_at(x, y);
+                bool blocks = object &&
+                              (object->type == Object::Type::building ||
+                               object->type == Object::Type::castle ||
+                               object->type == Object::Type::wall ||
+                               object->type == Object::Type::tree ||
+                               object->type == Object::Type::water);
+                blocked += blocks;
+                CHECK(is_walkable(&place, {x, y}) == !blocks);
+            }
+        }
+    }
+    CHECK(blocked > 100);
+
+    disp.destroy();
+}
+
 TEST(Navigation, CastleBlocksWalkabilityAndHighBuildingSafe)
 {
     Dispatcher disp = make_test_dispatcher();
