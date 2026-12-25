@@ -10,24 +10,33 @@ High level editor for development of educational 3D games.
     -   [Build and Run](#build-and-run)
     -   [Pre-built binaries](#pre-built-binaries)
     -   [Exporting to glTF](#exporting-to-gltf)
+    -   [Educore Stories (Godot)](#educore-stories-godot)
     -   [Agent sandbox](#agent-sandbox)
     -   [Contributing](#contributing)
         -   [Commit message convention](#commit-message-convention)
 
 ## Development Installation
 
-Install git and python3.8+.
+Install the [system dependencies](#system-dependencies) first.
 
 ```sh
-$ git clone https://github.com/skejeton/education-tool
+$ git clone https://github.com/ske2004/education-tool
 $ cd education-tool
 $ python build.py up    # Pulls latest changes, submodules and initialize LFS
 $ python build.py run
 ```
 
+If your system only has `python3` (such as macOS), use `./p` instead of
+`python build.py`, for example `./p run`.
+
 ### System dependencies:
 
--   python3
+-   git and [Git LFS](https://git-lfs.com)
+-   python 3.8+
+-   CMake 3.20+
+-   a C++17 compiler
+    -   on macOS: the Xcode command line tools (`xcode-select --install`)
+    -   on Windows: Visual Studio's C++ tools, and Ninja
 -   some x11 libs on linux
     -   on ubuntu: libx11-dev libxi-dev libxcursor-dev libgl-dev
 
@@ -40,7 +49,7 @@ python build.py run
 
 ## Pre-built binaries
 
-You can find pre-built binaries for windows in the [releases](https://github.com/skejeton/education-tool/releases) page.
+You can find pre-built binaries for windows in the [releases](https://github.com/ske2004/education-tool/releases) page.
 
 There's also weekly build for WASM: https://ske.land/ci/educore
 
@@ -50,6 +59,12 @@ The editor exports the world as a `.glb` file for Blender, Godot, Unity and othe
 tools: click **Export** in the toolbar or press **Ctrl+E**, and the world is
 written to `assets/world.glb`. See [docs/gltf_export.md](docs/gltf_export.md)
 for what the file contains, its limits and next steps.
+
+## Educore Stories (Godot)
+
+[godot/](godot/) holds a separate storytelling engine built on Godot. It doesn't
+use the C++ engine in `catedu/`, and you don't need it to build the editor. See
+[godot/README.md](godot/README.md).
 
 ## Agent sandbox
 
