@@ -33,7 +33,7 @@ PALETTE = {
     "wood": 0x96562CFF,
     "metal": 0x4A5058FF,
     "metal_dark": 0x2F343AFF,
-    "lamp": 0xFFFBD6FF,
+    "lamp": 0xFFF0B8FF,
     "wood_dark": 0x6B3F22FF,
     "stone": 0x8C8F94FF,
     "stone_light": 0xB4B7BBFF,
@@ -246,7 +246,10 @@ def check(path):
 
     low = [round(min(p[i] for p in positions), 3) for i in range(3)]
     high = [round(max(p[i] for p in positions), 3) for i in range(3)]
-    require(abs(low[1]) < 0.001, f"doesn't rest on the ground: y starts at {low[1]}")
+    require(
+        abs(low[1]) < 0.001 or path.stem.endswith("_glow"),
+        f"doesn't rest on the ground: y starts at {low[1]}",
+    )
     print(f"{path.stem}: {len(indices) // 3} triangles, from {low} to {high}")
 
 
@@ -273,6 +276,9 @@ def street_light(b):
     # The lamp hangs from the end of the arm.
     b.tube((0.4, 1.4, 0), (0.4, 1.46, 0), 0.035, "metal_dark")
     b.tube((0.4, 1.31, 0), (0.4, 1.4, 0), 0.12, "metal_dark", end_radius=0.045)
+
+
+def street_light_glow(b):
     b.tube((0.4, 1.23, 0), (0.4, 1.31, 0), 0.075, "lamp", end_radius=0.085)
 
 
@@ -355,13 +361,16 @@ def lantern(b):
     b.tube((0, 0, 0), (0, 0.05, 0), 0.13, "metal_dark", sides=8)
     b.tube((0, 0.05, 0), (0, 0.6, 0), 0.035, "metal", sides=8)
     b.box((0, 0.615, 0), (0.22, 0.03, 0.22), "metal_dark", bevel=0)
-    b.box((0, 0.73, 0), (0.15, 0.2, 0.15), "lamp", bevel=0)
     for x in (-0.085, 0.085):
         for z in (-0.085, 0.085):
             b.box((x, 0.73, z), (0.025, 0.2, 0.025), "metal_dark", bevel=0)
     b.box((0, 0.845, 0), (0.24, 0.03, 0.24), "metal_dark", bevel=0)
     b.tube((0, 0.86, 0), (0, 0.95, 0), 0.13, "metal_dark", end_radius=0.03, sides=8)
     b.ball((0, 0.965, 0), (0.03, 0.03, 0.03), "metal_dark")
+
+
+def lantern_glow(b):
+    b.box((0, 0.73, 0), (0.15, 0.2, 0.15), "lamp", bevel=0)
 
 
 def desk(b):
@@ -500,14 +509,18 @@ def microscope(b):
         b.tube((0.12, 0.6, z * 0.6), (0.12, 0.6, z * 1.4), 0.032, "metal")
 
 
+# A "_glow" model is the part of a prop that shines at night. The engine draws
+# it in the same place as the prop.
 MODELS = {
     "bench": bench,
     "street_light": street_light,
+    "street_light_glow": street_light_glow,
     "trash_can": trash_can,
     "flower_pot": flower_pot,
     "fountain": fountain,
     "bookshelf": bookshelf,
     "lantern": lantern,
+    "lantern_glow": lantern_glow,
     "desk": desk,
     "blackboard": blackboard,
     "globe": globe,

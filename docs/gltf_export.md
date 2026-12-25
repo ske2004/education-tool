@@ -67,7 +67,8 @@ Programmatic export is available via `export_world_gltf` in
   mesh instanced with a transform, and each source model is stored once. When
   `merge_object_meshes` is enabled, an object's box primitives are grouped by
   material and merged into a single mesh node per color/material. Textures are
-  embedded as PNGs. Object colors become `baseColorFactor`, converted from sRGB
+  embedded as PNGs. The glass of lamps is a separate mesh with an emissive
+  material, which glows at any time of day. Object colors become `baseColorFactor`, converted from sRGB
   to linear as glTF requires.
 
 ## Export Options

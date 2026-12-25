@@ -17,14 +17,25 @@ Vector3 sun_light_direction(float time_of_day)
     return {-cosf(angle), -fabsf(sinf(angle)), 0.5f};
 }
 
+// 0 at midnight and 1 at noon.
+static float day_intensity_at(float time_of_day)
+{
+    float angle = time_of_day / 24.0f * 3.14159265f * 2.0f;
+    return sinf(angle - 3.14159265f / 2.0f) * 0.5f + 0.5f;
+}
+
+float glow_strength(float time_of_day)
+{
+    // Lamps start to light up at 16:00 and are fully lit at 18:00.
+    float strength = 3.0f - 4.0f * day_intensity_at(time_of_day);
+    return fminf(fmaxf(strength, 0.0f), 1.0f);
+}
+
 static void apply_lighting(Params &params, float time_of_day)
 {
-    float t = time_of_day / 24.0f;
-    float angle = t * 3.14159265f * 2.0f;
-    
     params.light_dir = sun_light_direction(time_of_day);
     
-    float day_intensity = sinf(angle - 3.14159265f / 2.0f) * 0.5f + 0.5f;
+    float day_intensity = day_intensity_at(time_of_day);
     
     Vector4 day_light = {0.9f, 0.9f, 0.8f, 1.0f};
     Vector4 day_ambient = {0.6f, 0.6f, 0.8f, 1.0f};
@@ -64,7 +75,7 @@ static void render_draw(void *user, const GenDraw &draw)
     Params vs_params = {};
     vs_params.color_mul = draw.color;
     vs_params.model = draw.matrix;
-    vs_params.lightness = 0;
+    vs_params.lightness = draw.glow ? glow_strength(render->time_of_day) : 0;
     apply_lighting(vs_params, render->time_of_day);
 
     render->renderer->render_model(*draw.model, vs_params);
@@ -105,11 +116,20 @@ void genobj_emit_prop(GenSink sink, const GenResources &resources,
 {
     if (const PropModel *prop = find_prop_model(id))
     {
-        TableId model_id = resources.spec->find_model_by_name(prop->id);
-        sink.draw(sink.user,
-                  {&resources.spec->models.get_assert(model_id).model, prop->id,
-                   matrix * Matrix4::translate({0, prop->y_offset, 0}),
-                   {1, 1, 1, 1}});
+        for (const char *name : {prop->id, prop->glow_id})
+        {
+            if (!name)
+            {
+                continue;
+            }
+
+            TableId model_id = resources.spec->find_model_by_name(name);
+            sink.draw(sink.user,
+                      {&resources.spec->models.get_assert(model_id).model, name,
+                       matrix * Matrix4::translate({0, prop->y_offset, 0}),
+                       {1, 1, 1, 1},
+                       name == prop->glow_id});
+        }
     }
     else if (id == nullptr || id[0] == 0 || strcmp(id, "prop") == 0)
     {

@@ -392,4 +392,47 @@ TEST(Props, EveryPropHasAModel)
         CHECK_TRUE(find_prop_model(PROP_IDS[i]));
         CHECK_TRUE(find_model_source(PROP_IDS[i], &path, &submodel));
     }
+
+    for (size_t i = 0; i < PROP_MODEL_COUNT; i++)
+    {
+        const char *path = nullptr;
+        int submodel = 0;
+        CHECK_TRUE(!PROP_MODELS[i].glow_id ||
+                   find_model_source(PROP_MODELS[i].glow_id, &path, &submodel));
+    }
+}
+
+TEST(GltfExport, OnlyTheGlassOfLampsGlows)
+{
+    World world = World::create();
+    REQUIRE_TRUE(world.first->place_object(make_prop("lantern", 0, 0)));
+
+    cgltf_data *data = export_and_parse(world);
+    REQUIRE_TRUE(data);
+
+    cgltf_node *glass = find_node(data, "lantern_glow");
+    REQUIRE_TRUE(glass && glass->mesh);
+    const cgltf_material *material = glass->mesh->primitives[0].material;
+    CHECK_EQ(material->emissive_factor[0], 1.0f);
+    CHECK_TRUE(material->emissive_texture.texture);
+
+    int glowing = 0;
+    for (size_t i = 0; i < data->materials_count; i++)
+    {
+        glowing += data->materials[i].emissive_factor[0] > 0;
+    }
+    CHECK_EQ(glowing, 1);
+
+    cgltf_free(data);
+    world.destroy();
+}
+
+TEST(Lighting, LampsShineOnlyInTheDark)
+{
+    CHECK_EQ(glow_strength(12.0f), 0.0f);
+    CHECK_EQ(glow_strength(8.5f), 0.0f);
+    CHECK_EQ(glow_strength(0.0f), 1.0f);
+    CHECK(glow_strength(18.5f) == 1.0f);
+    float dusk = glow_strength(17.0f);
+    CHECK(dusk > 0.0f && dusk < 1.0f);
 }

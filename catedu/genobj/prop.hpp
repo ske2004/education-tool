@@ -8,6 +8,8 @@ struct PropModel
     const char *id;
     // Lifts the model so it rests on the ground.
     float y_offset;
+    // The model of the part that shines at night, or null.
+    const char *glow_id;
 };
 
 extern const PropModel PROP_MODELS[];

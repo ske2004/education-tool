@@ -45,6 +45,7 @@ struct GltfMaterial
 {
     int image;
     Vector4 color;
+    bool glow;
 };
 
 struct GltfMesh
@@ -400,20 +401,21 @@ static const GltfModel *find_model(GltfExport &e, const char *name)
     return &e.models.back();
 }
 
-static int add_material(GltfExport &e, int image, Vector4 color)
+static int add_material(GltfExport &e, int image, Vector4 color,
+                        bool glow = false)
 {
     for (size_t i = 0; i < e.materials.size(); i++)
     {
         const GltfMaterial &material = e.materials[i];
         if (material.image == image && material.color.x == color.x &&
             material.color.y == color.y && material.color.z == color.z &&
-            material.color.w == color.w)
+            material.color.w == color.w && material.glow == glow)
         {
             return (int)i;
         }
     }
 
-    e.materials.push_back({image, color});
+    e.materials.push_back({image, color, glow});
     return (int)e.materials.size() - 1;
 }
 
@@ -456,7 +458,7 @@ static void add_draw(void *user, const GenDraw &draw)
         return;
     }
 
-    int material = add_material(e, model->image, draw.color);
+    int material = add_material(e, model->image, draw.color, draw.glow);
     int mesh = add_mesh(e, draw.model_name, model->geometry, material);
     int node = add_node(e, draw.model_name, draw.matrix, mesh);
     e.nodes[sink->parent].children.push_back(node);
@@ -919,6 +921,15 @@ static std::string write_json(const GltfExport &e)
                         material.image);
             }
             json += "\"metallicFactor\":0,\"roughnessFactor\":1}";
+            if (material.glow)
+            {
+                json += ",\"emissiveFactor\":[1,1,1]";
+                if (material.image >= 0)
+                {
+                    appendf(json, ",\"emissiveTexture\":{\"index\":%d}",
+                            material.image);
+                }
+            }
             if (material.color.w < 1)
             {
                 json += ",\"alphaMode\":\"BLEND\"";

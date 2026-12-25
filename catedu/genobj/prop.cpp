@@ -6,9 +6,9 @@ const PropModel PROP_MODELS[] = {
     {"crate", 0.5f},   {"tile", 0.7f},      {"pavement", 0.7f},
     {"woodtile", 0.7f}, {"wall", 0.5f},     {"wall_wood", 0.5f},
     {"tree", 0.12f},   {"player", 0.5f},    {"npc", 0.5f},
-    {"bench", 0},      {"street_light", 0},
+    {"bench", 0},      {"street_light", 0, "street_light_glow"},
     {"trash_can", 0},  {"flower_pot", 0},   {"fountain", 0},
-    {"bookshelf", 0},  {"lantern", 0},
+    {"bookshelf", 0},  {"lantern", 0, "lantern_glow"},
     {"desk", 0},       {"blackboard", 0},   {"globe", 0},
     {"microscope", 0},
 };

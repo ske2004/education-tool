@@ -25,6 +25,8 @@ struct GenDraw
     const char *model_name;
     Matrix4 matrix;
     Vector4 color;
+    // Shines at night, see `glow_strength`.
+    bool glow;
 };
 
 // Receives the model instances that make up an object, so the same
@@ -47,6 +49,10 @@ struct GenRenderSink
 // The direction the sunlight travels in. The sun rises at 6:00, is highest at
 // 12:00 and sets at 18:00. At night it's moonlight, which is highest at 0:00.
 Vector3 sun_light_direction(float time_of_day);
+
+// How brightly lamps shine: 0 by day, 1 at night, and in between at dusk and
+// dawn.
+float glow_strength(float time_of_day);
 
 void genobj_emit_object(GenSink sink, const GenResources &resources,
                         const GeneratedObject &object,
