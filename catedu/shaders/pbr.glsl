@@ -1,8 +1,6 @@
 ////////////////////////////////////////////////////////////////////////////////
 @vs pbr_vs
 uniform pbr_vs_params {
-    vec4 color_mul;
-    mat4 model;
     mat4 viewproj;
     vec4 light_color;
     vec4 ambient_color;
@@ -13,6 +11,12 @@ uniform pbr_vs_params {
 in vec3 position;
 in vec3 normal;
 in vec2 uv;
+// Per instance
+in vec4 model_x;
+in vec4 model_y;
+in vec4 model_z;
+in vec4 model_w;
+in vec4 color_mul;
 
 out float frag_lightness;
 out vec4 color;
@@ -21,6 +25,7 @@ out vec3 frag_normal;
 out vec4 frag_pos;
 
 void main() {
+    mat4 model = mat4(model_x, model_y, model_z, model_w);
     frag_pos = viewproj * model * vec4(position, 1.0);
 
     vec3 transformed_normal = normalize((model * vec4(normal, 0.0)).xyz);
