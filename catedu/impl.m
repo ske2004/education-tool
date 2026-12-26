@@ -41,3 +41,15 @@ void metal_read_pixels(sg_image image, int width, int height, void *pixels)
     memcpy(pixels, [buffer contents], size);
     _SG_OBJC_RELEASE(buffer);
 }
+
+// See catedu/sys/metal_timing.hpp.
+void metal_time_frame(void (*done)(double seconds, void *user), void *user)
+{
+    if (_sg.mtl.cmd_buffer == nil)
+    {
+        return;
+    }
+    [_sg.mtl.cmd_buffer addCompletedHandler:^(id<MTLCommandBuffer> buffer) {
+      done(buffer.GPUEndTime - buffer.GPUStartTime, user);
+    }];
+}

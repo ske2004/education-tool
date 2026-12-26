@@ -1,4 +1,5 @@
 #include "agent_server.hpp"
+#include "benchmark.hpp"
 #include "entry.hpp"
 #include "viewport_server.hpp"
 #include <cstdlib>
@@ -16,6 +17,10 @@ sapp_desc sokol_main(int argc, char *argv[])
         {
             // Headless: runs until stdin closes, without opening a window.
             exit(run_agent_server());
+        }
+        else if (strcmp(argv[i], "--benchmark") == 0)
+        {
+            return sokol_setup_default("Benchmark", new Benchmark());
         }
         else if (strcmp(argv[i], "--viewport-server") == 0)
         {

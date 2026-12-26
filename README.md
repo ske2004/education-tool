@@ -47,6 +47,10 @@ python build.py build
 python build.py run
 ```
 
+To see how fast the game runs, build it with `./p build -release` and run
+`./bin/educore --benchmark`. It takes about half a minute, and prints how many
+milliseconds the CPU and the GPU work on a frame at a few spots of the sample town.
+
 ## Pre-built binaries
 
 You can find pre-built binaries for windows in the [releases](https://github.com/ske2004/education-tool/releases) page.
