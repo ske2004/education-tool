@@ -53,6 +53,10 @@ void CharacterMotion::advance()
 
 CharacterPose CharacterPose::create(const CharacterMotion &motion, float height)
 {
+    if (motion.riding)
+    {
+        return {0, 0, 0, 0, true, motion.height_above};
+    }
     float lift = clamp(height / 0.5f, 0.0f, 1.0f);
     float swing =
         sinf(motion.stride) * motion.walk * MAX_SWING_DEG * MATH_DEG_TO_RAD;
@@ -274,6 +278,11 @@ GeneratedObject genmesh_generate_person(const PersonLook &look,
         Limb arm = {lerp(-pose.swing * side, 2.6f, pose.lift), 0};
         limbs.legs[i] = leg.mix(limbs.legs[i], dance);
         limbs.arms[i] = arm.mix(limbs.arms[i], dance);
+        if (pose.riding)
+        {
+            limbs.legs[i] = {0.55f, 0.16f * side};
+            limbs.arms[i] = {0.6f, -0.3f * side};
+        }
     }
 
     float reach = max(leg_reach(limbs.legs[0]), leg_reach(limbs.legs[1]));
@@ -320,6 +329,12 @@ GeneratedObject genmesh_generate_person(const PersonLook &look,
     if (look.head_extra)
     {
         push_upper(look.head_extra, head, plain);
+    }
+    if (pose.riding)
+    {
+        person.push_model("person_broom", hips);
+        person.push_model("flight_shadow", {0, 0.05f - pose.height_above, 0},
+                          Color::hex(0x2C3A14FF));
     }
     if (look.body_extra)
     {

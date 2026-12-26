@@ -1,5 +1,6 @@
 #include "playtest.hpp"
 #include "catedu/genobj/player.hpp"
+#include "catedu/scene/flight.hpp"
 #include "catedu/core/storage/table.hpp"
 #include "catedu/genobj/balance.hpp"
 #include "catedu/genobj/chalk.hpp"
@@ -64,6 +65,10 @@ int show_yesno(UiPass &user, const char *msg)
 #define CHARACTER_SIZE 0.8f
 // Characters give up on a path when the next point takes longer than this.
 #define STUCK_SECONDS 1.5f
+// Tiles in a step of 1/60 of a second
+#define FLIGHT_SPEED 0.28f
+#define CLIMB_SPEED 0.09f
+#define STAR_REACH 1.5f
 // People this close to the player join in when they dance, in tiles.
 #define DANCE_DISTANCE 6.0f
 
@@ -282,6 +287,26 @@ void Playtest::step(Input &input, GuiTransition &transition)
     if (input.k[SAPP_KEYCODE_RIGHT].held || input.k[SAPP_KEYCODE_D].held)
         movement.x += 1;
 
+    if (this->flying)
+    {
+        if (enter && !this->landing)
+        {
+            this->landing = can_land();
+        }
+        bool down = input.k[SAPP_KEYCODE_LEFT_SHIFT].held ||
+                    input.k[SAPP_KEYCODE_RIGHT_SHIFT].held ||
+                    input.k[SAPP_KEYCODE_C].held;
+        if (vector2_length(movement) > 0)
+        {
+            movement = vector2_normalize(movement);
+        }
+        fly(movement, (float)input.k[SAPP_KEYCODE_SPACE].held - (float)down);
+        // The rest is for somebody who walks.
+        movement = {0, 0};
+        enter = false;
+        this->jump_pending = this->dance_pending = false;
+    }
+
     if (this->jump_pending && player_vz == 0.0f) {
         player_vz = 0.2f;
     }
@@ -317,6 +342,10 @@ void Playtest::step(Input &input, GuiTransition &transition)
         if (obj.type == Object::Type::player)
         {
             player_object = &obj;
+            if (this->flying)
+            {
+                break;
+            }
             obj.motion.moved = movement;
 
             if (vector2_length(movement) > 0 || player_vz != 0 || enter)
@@ -342,7 +371,8 @@ void Playtest::step(Input &input, GuiTransition &transition)
         if (obj.type == Object::Type::item)
         {
             Rect area = square_around(obj, 1);
-            if (rect_vs_rect(player.area, area))
+            if (rect_vs_rect(player.area, area) &&
+                (!player_object || player_object->z < 1.5f))
             {
                 if (obj.id[0] != '\0')
                 {
@@ -511,7 +541,10 @@ void Playtest::step(Input &input, GuiTransition &transition)
                     world.player_inventory.add_item("Coin", "Earned from work.", 5);
                 }
             } else if (closest_interactable->type == Object::Type::prop) {
-                if (const char *fact = catches_marble(closest_interactable)
+                if (strcmp(closest_interactable->id, "broomstick") == 0 &&
+                    !world.current->interior)
+                    take_off(closest_interactable);
+                else if (const char *fact = catches_marble(closest_interactable)
                                            ? "You caught the marble! The clock drops one every day at 11, the hour when the bells of Brno ring noon."
                                            : prop_fact(closest_interactable->id))
                 {
@@ -575,6 +608,10 @@ void Playtest::step(Input &input, GuiTransition &transition)
             Vector2 pos = rect_center(player.area);
             obj.x = pos.x;
             obj.y = pos.y;
+            if (this->flying)
+            {
+                continue;
+            }
             obj.z += player_vz;
             player_vz -= 0.015f; // gravity
             if (obj.z <= 0.0f) {
@@ -673,6 +710,134 @@ bool Playtest::catches_marble(const Object *clock)
     marble_caught = true;
     world.player_inventory.add_item("Glass Marble", "Dropped by the clock in Brno.", 1);
     return true;
+}
+
+Object *Playtest::player_object()
+{
+    for (auto &object : iter(world.current->objects))
+    {
+        if (object.type == Object::Type::player)
+        {
+            return &object;
+        }
+    }
+    return nullptr;
+}
+
+void Playtest::take_off(Object *broom)
+{
+    world.current->objects.free(broom);
+    this->flying = true;
+    this->landing = false;
+    this->player_vz = 0;
+    Object *player = player_object();
+    player->motion.dancing = false;
+    player->motion.dance = player->motion.beat = 0;
+    player->motion.riding = true;
+
+    this->interaction_node = {};
+    this->interaction_node.type = ScriptNode::Type::say;
+    snprintf(this->interaction_node.say, sizeof(this->interaction_node.say),
+             "Hold on! Space takes you up, and Shift or C takes you down. Fly over "
+             "the roofs, and catch the stars above the town. Press E to land.");
+    this->current = &this->interaction_node;
+}
+
+bool Playtest::can_land()
+{
+    Rect area = physics.bodies.get_assert(this->player).area;
+    if (height_under(*world.current, rect_center(area)) > 0)
+    {
+        return false;
+    }
+    for (auto [id, body] : iter(physics.bodies))
+    {
+        if (id != this->player && body.solid && rect_vs_rect(area, body.area))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+void Playtest::fly(Vector2 movement, float rise)
+{
+    Object *object = player_object();
+    PhysicsBody &body = physics.bodies.get_assert(this->player);
+    Vector2 start = rect_center(body.area);
+
+    if (this->landing)
+    {
+        // Somebody may have walked there in the meantime.
+        this->landing = can_land();
+        movement = {0, 0};
+        rise = -1;
+    }
+
+    // Slides along walls that are higher than the player.
+    Vector2 position = start;
+    float under = height_under(*world.current, position);
+    for (Vector2 part : {Vector2{movement.x, 0}, Vector2{0, movement.y}})
+    {
+        Vector2 next = position + part * FLIGHT_SPEED;
+        next.x = clamp(next.x, -FLIGHT_REACH, FLIGHT_REACH);
+        next.y = clamp(next.y, -FLIGHT_REACH, FLIGHT_REACH);
+        float height = height_under(*world.current, next);
+        if (height <= object->z || height <= under)
+        {
+            position = next;
+            under = height;
+        }
+    }
+    body.area.pos += position - start;
+    object->motion.moved = position - start;
+
+    float lowest = this->landing ? 0 : fmaxf(under + 0.1f, FLIGHT_FLOOR);
+    object->z = fminf(fmaxf(object->z + rise * CLIMB_SPEED, lowest),
+                      FLIGHT_CEILING);
+    object->motion.height_above = object->z - under;
+    // Up in the air, there's nobody to bump into.
+    body.solid = object->z < 1;
+
+    if (this->landing && object->z <= 0)
+    {
+        this->flying = this->landing = false;
+        body.solid = true;
+        object->motion.riding = false;
+        Object broom = {Object::Type::prop, 0, position.x, position.y + 0.6f};
+        strcpy(broom.id, "broomstick");
+        world.current->objects.alloc(broom);
+        return;
+    }
+
+    int left = 0;
+    Object *caught = nullptr;
+    for (auto &star : iter(world.current->objects))
+    {
+        if (star.type != Object::Type::prop || strcmp(star.id, STAR_ID) != 0)
+        {
+            continue;
+        }
+        left++;
+        // From the middle of the player to that of the star
+        Vector3 distance = {star.x - position.x, star.z + 0.5f - (object->z + 1),
+                            star.y - position.y};
+        if (vector3_length(distance) < STAR_REACH)
+        {
+            caught = &star;
+        }
+    }
+    if (caught)
+    {
+        this->interaction_node = {};
+        this->interaction_node.type = ScriptNode::Type::say;
+        snprintf(this->interaction_node.say, sizeof(this->interaction_node.say),
+                 "%s%s", star_fact(*world.current, *caught),
+                 left == 1 ? " That was the last star. You're a real pilot!" : "");
+        this->current = &this->interaction_node;
+        world.player_inventory.add_item("Star", "Caught in the air.", 1);
+        world.current->objects.free(caught);
+    }
 }
 
 void Playtest::wear_wizard_hat()
@@ -777,7 +942,7 @@ static const char *prop_hint(const char *id)
         {"brno_dragon", "Look at the dragon"},
         {"brno_wheel", "Look at the wheel"},
         {"cauldron", "Mix a potion"},
-        {"broomstick", "Look at the broomstick"},
+        {"broomstick", "Fly the broom"},
         {"owl", "Look at the owl"},
     };
     for (auto &hint : HINTS)
@@ -1967,7 +2132,9 @@ void Playtest::update(UiPass &user, Input &input, EditorCamera &camera,
         snprintf(loc_str, sizeof(loc_str), "Location: %s", location_name());
         label(user, loc_str, {1.0f, 1.0f}, UiMakeBrush::make_solid(0xAADDFFFF));
 
-        label(user, "Controls: WASD/Arrows Move | Space Jump | F Dance | E/Enter Interact",
+        label(user,
+              this->flying ? "Controls: WASD/Arrows Fly | Space Up | Shift/C Down | E/Enter Land"
+                           : "Controls: WASD/Arrows Move | Space Jump | F Dance | E/Enter Interact",
               {0.9f, 0.9f}, UiMakeBrush::make_solid(0xAAAAAAFF));
 
         if (this->player != NULL_ID && this->world.current && !closeup_object())
@@ -1984,7 +2151,15 @@ void Playtest::update(UiPass &user, Input &input, EditorCamera &camera,
                 }
             }
 
-            if (near_door)
+            if (this->flying)
+            {
+                snprintf(context_hint, sizeof(context_hint), "Height: %d m%s",
+                         (int)roundf(player_object()->z),
+                         this->landing  ? " | Landing..."
+                         : can_land() ? " | [E / Enter] Land"
+                                      : " | You can't land here");
+            }
+            else if (near_door)
             {
                 snprintf(context_hint, sizeof(context_hint), "[E / Enter] Enter/Exit Door");
             }
@@ -2163,7 +2338,7 @@ void Playtest::update(UiPass &user, Input &input, EditorCamera &camera,
     {
         if (obj.type == Object::Type::player)
         {
-            camera.follow({obj.x, 0, obj.y},
+            camera.follow({obj.x, this->flying ? obj.z : 0, obj.y},
                           world.current->interior ? 180.0f : 0);
         }
     }

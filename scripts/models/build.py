@@ -364,7 +364,7 @@ def check(path):
         or path.stem in PUZZLE_PARTS
         or path.stem in BUILDING_PARTS
         or path.stem in ("painting", "stained_glass")
-        or path.stem in ("tram", "brno_dragon", "floating_candles", "broomstick"),
+        or path.stem in ("tram", "brno_dragon", "floating_candles", "broomstick", "sky_star"),
         f"doesn't rest on the ground: y starts at {low[1]}",
     )
     print(f"{path.stem}: {len(indices) // 3} triangles, from {low} to {high}")
@@ -969,6 +969,18 @@ def person_robe(b):
     b.soft_box((0, 1.3, 0), (0.7, 0.16, 0.46), "tint", 0.06)  # Hood on the shoulders
 
 
+def person_broom(b):
+    # Goes under the person who rides it. The origin is between the hips.
+    b.tube((0, -0.04, -0.55), (0, 0.13, 1.05), 0.032, "wood", sides=8)
+    b.tube((0, -0.04, -0.5), (0, -0.055, -0.66), 0.058, "fabric_red", sides=10)
+    b.tube((0, -0.05, -0.62), (0, -0.08, -0.9), 0.065, "straw", end_radius=0.18, sides=10)
+    b.tube((0, -0.08, -0.9), (0, -0.11, -1.25), 0.18, "straw", end_radius=0.05, sides=10)
+
+
+def flight_shadow(b):
+    b.tube((0, 0, 0), (0, 0.02, 0), 0.42, "tint", sides=20)
+
+
 def glasses(b):
     for x in (-0.13, 0.13):
         for i in range(10):
@@ -1161,7 +1173,7 @@ BODY_PARTS = {
     for part in (
         person_head, person_face, person_torso, person_sleeve, person_hand,
         person_leg, person_shoe, person_tie, person_apron, person_backpack,
-        person_robe,
+        person_robe, person_broom, flight_shadow,
         glasses, hair_short, hair_long, hair_bun, hair_curly, hat_hard,
         hat_straw, hat_top, hat_wizard, hat_chef, sheep_body, sheep_head, sheep_leg,
     )
@@ -2244,12 +2256,28 @@ def owl(b):
         b.tube((0, 1.48, side * 0.14), (0, 1.43, side * 0.19), 0.025, "carrot", end_radius=0.005, sides=6)
 
 
+def sky_star(b):
+    for i in range(0, 10, 2):
+        points = [
+            (math.sin(math.tau * k / 10) * r, 0.5 + math.cos(math.tau * k / 10) * r)
+            for k, r in ((i - 1, 0.23), (i, 0.5), (i + 1, 0.23))
+        ]
+        b.prism_front([(0, 0.5), *points], (-0.1, 0.1), "petal_center")
+
+
+def sky_star_glow(b):
+    for i in range(3):
+        turn = math.tau * i / 3
+        b.ball((math.sin(turn) * 0.7, 0.5 + math.cos(turn) * 0.7, 0), (0.05, 0.05, 0.05), "lamp")
+
+
 BRNO_PROPS = {
     part.__name__: part
     for part in (
         brno_clock, brno_clock_glow, parnas_fountain, market_stall, tram, tram_glow,
         tram_rails, cobbles, brno_dragon, brno_wheel, cauldron, cauldron_glow, cauldron_idle,
         potion_shelf, floating_candles, floating_candles_glow, broomstick, owl,
+        sky_star, sky_star_glow,
     )
 }  # fmt: skip
 

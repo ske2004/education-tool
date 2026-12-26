@@ -70,7 +70,9 @@ const PropModel PROP_MODELS[] = {
      "cauldron_idle"},
     {"potion_shelf", 0, nullptr, nullptr, {-0.48f, -0.17f, 0.96f, 0.34f}},
     {"floating_candles", 0, "floating_candles_glow"},
-    {"broomstick", 0, nullptr, nullptr, {-1, -0.17f, 2, 0.34f}},
+    // It lies wherever somebody lands, and nobody should be stuck in it.
+    {"broomstick", 0},
+    {"sky_star", 0, "sky_star_glow"},
     {"owl", 0, nullptr, nullptr, {-0.22f, -0.22f, 0.44f, 0.44f}},
     {"globe", 0, nullptr, "globe_ball", {-0.27f, -0.27f, 0.54f, 0.54f}},
 };
@@ -87,7 +89,7 @@ const char *const PROP_IDS[] = {
     "hedge",   "garden_arch", "garden_path", "beehive",   "scarecrow",
     "brno_clock", "parnas_fountain", "market_stall", "tram", "tram_rails", "cobbles",
     "brno_dragon", "brno_wheel", "cauldron", "potion_shelf", "floating_candles",
-    "broomstick", "owl",
+    "broomstick", "sky_star", "owl",
     "barrel",  "car",       "counter",      "crate",      "tile",
     "pavement", "woodtile", "wall",         "wall_wood",  "tree",
     "player",  "npc",

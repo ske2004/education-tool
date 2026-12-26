@@ -79,6 +79,17 @@ static void build_squares(Place *outdoor)
              {"lantern", 3, -3},        {"bench", 10, -7},
              {"flower_pot", 9, -3}});
 
+    // Stars to catch on the broom, over the clock, between the spires of the
+    // cathedral, and over the castle, the town hall and the abbey
+    const Vector3 stars[] = {{-7, 5.5f, -7}, {-10, 11, 15}, {-24, 16.5f, 18.5f},
+                             {17, 16.7f, -3}, {20, 13.5f, 18}};
+    for (Vector3 at : stars)
+    {
+        Object star = {Object::Type::prop, 0, at.x, at.z, at.y};
+        strcpy(star.id, "sky_star");
+        outdoor->place_object(star);
+    }
+
     // It stops in front of the apothecary, and goes on past the town hall.
     for (float x = 5; x <= 29; x += 4)
     {

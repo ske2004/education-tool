@@ -1,5 +1,6 @@
 #include "building.hpp"
 #include "construct.hpp"
+#include <math.h>
 #include <string.h>
 
 #define FLOOR_HEIGHT 2.0f
@@ -410,4 +411,45 @@ GeneratedObject genmesh_generate_building(int floor_count, const char *id,
     }
 
     return object;
+}
+
+float building_height(int floor_count, const char *id, unsigned seed,
+                      Vector2 at)
+{
+    // Roofs stick out over the walls.
+    const float x = fabsf(at.x), z = fabsf(at.y);
+    if (x > 4.6f || z > 4.7f)
+    {
+        return 0;
+    }
+
+    int floors = floor_count < 1 ? 1 : floor_count;
+    const float top = FLOOR_HEIGHT * floors;
+    const bool front = at.y < -1.2f;
+    if (strcmp(id, "church") == 0)
+    {
+        float nave = FLOOR_HEIGHT * max(floors, 2);
+        return nave + (x < 1.8f && at.y < -0.9f ? 9.8f : 3.5f);
+    }
+    if (strcmp(id, "cathedral") == 0)
+    {
+        float nave = FLOOR_HEIGHT * max(floors, 2);
+        return nave + (x > 1.5f && front ? 10.2f : 3.5f);
+    }
+    if (strcmp(id, "monastery") == 0)
+    {
+        return top + (x < 1.2f && z < 1.2f ? 6.5f : 2.4f);
+    }
+    if (strcmp(id, "castle_school") == 0)
+    {
+        bool keep = x < 2.5f && at.y > -1.6f && at.y < 2.8f;
+        return top + (keep ? 9.6f : 5);
+    }
+
+    BuildingLook look = find_building_look(id, seed, floors);
+    if (strcmp(id, "old_town_hall") == 0 && at.x > 1.1f && front)
+    {
+        return top + 9.9f;
+    }
+    return top + (look.gable || strcmp(id, "town_hall") == 0 ? 3.5f : 1.5f);
 }

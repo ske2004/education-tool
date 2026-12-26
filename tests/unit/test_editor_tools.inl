@@ -10,6 +10,7 @@
 #include "catedu/scene/render_world.hpp"
 #include "catedu/sys/json_fields.hpp"
 #include "catedu/scene/navigation.hpp"
+#include "catedu/scene/flight.hpp"
 #include "catedu/genobj/balance.hpp"
 #include "catedu/genobj/chalk.hpp"
 #include "catedu/genobj/molecules.hpp"
@@ -2605,6 +2606,212 @@ TEST(Playtest, LastPotionGoesIntoTheInventory)
     playtest.destroy();
 }
 
+TEST(Flight, NothingSticksOutOfTheHeightsOfBuildings)
+{
+    for (size_t style = 0; style <= BUILDING_ID_COUNT; style++)
+    {
+        const char *id = style < BUILDING_ID_COUNT ? BUILDING_IDS[style] : "";
+        for (int floors : {1, 2, 3, 5})
+        {
+            GeneratedObject building = genmesh_generate_building(floors, id, 7);
+            float highest = 0, most = 0;
+            auto check = [&](Vector3 point) {
+                float height = building_height(floors, id, 7, {point.x, point.z});
+                highest = fmaxf(highest, point.y);
+                most = fmaxf(most, height);
+                // Flags and thin tips may stick out a bit.
+                CHECK(point.y <= height + 0.25f || point.y < 0.5f);
+            };
+            for (size_t i = 0; i < building.num_components; i++)
+            {
+                const GeneratedObjectComponent &part = building.components[i];
+                if (!part.model)
+                {
+                    for (float x : {part.box.min.x, part.box.max.x})
+                        for (float z : {part.box.min.z, part.box.max.z})
+                            check({x, part.box.max.y, z});
+                    continue;
+                }
+                const char *path = nullptr;
+                int submodel = 0;
+                REQUIRE_TRUE(find_model_source(part.model, &path, &submodel));
+                RawModel raw = {};
+                REQUIRE_TRUE(RawModel::load_gltf(path, raw));
+                for (size_t a = 0; a < raw.data->accessors_count; a++)
+                {
+                    cgltf_accessor &accessor = raw.data->accessors[a];
+                    if (!accessor.has_max) // Only positions have it.
+                        continue;
+                    for (size_t v = 0; v < accessor.count; v++)
+                    {
+                        float p[3];
+                        cgltf_accessor_read_float(&accessor, v, p, 3);
+                        check(Vector3{p[0], p[1], p[2]} + part.position);
+                    }
+                }
+                raw.deinit();
+            }
+            // And they aren't much higher than the building.
+            CHECK(most < highest + 1);
+        }
+    }
+}
+
+static void fly_for(Playtest &playtest, std::initializer_list<int> keys,
+                    int steps)
+{
+    GuiTransition transition = GuiTransition::create();
+    Input input = {};
+    for (int key : keys)
+    {
+        input.k[key].held = true;
+    }
+    for (int i = 0; i < steps; i++)
+    {
+        playtest.current = nullptr;
+        playtest.simulate(input, transition, 1);
+    }
+}
+
+TEST(Flight, TakesOffFliesOverRoofsAndLands)
+{
+    Playtest playtest = use_in_brno("broomstick", 12);
+    auto at = [&](float x, float y) {
+        PhysicsBody &body = playtest.physics.bodies.get_assert(playtest.player);
+        body.area.pos = Vector2{x, y} - body.area.siz * 0.5f;
+    };
+    auto brooms = [&] {
+        int count = 0;
+        for (auto &object : iter(playtest.world.current->objects))
+        {
+            count += strcmp(object.id, "broomstick") == 0;
+        }
+        return count;
+    };
+    press_e(playtest);
+    REQUIRE_TRUE(playtest.flying);
+    CHECK_EQ(brooms(), 0);
+
+    // West of the town hall, which is in the way until the broom is higher
+    at(6, 0);
+    fly_for(playtest, {SAPP_KEYCODE_D}, 120);
+    CHECK(player_position(playtest).x < 10);
+    fly_for(playtest, {SAPP_KEYCODE_SPACE}, 120);
+    float height = playtest.player_object()->z;
+    CHECK(height > 9.5f);
+    fly_for(playtest, {SAPP_KEYCODE_D}, 20);
+    CHECK(player_position(playtest).x > 11);
+
+    // It doesn't sink into the roof, and can't land there.
+    fly_for(playtest, {SAPP_KEYCODE_LEFT_SHIFT}, 200);
+    CHECK(playtest.player_object()->z > 9);
+    CHECK_FALSE(playtest.can_land());
+    press_e(playtest);
+    CHECK_FALSE(playtest.landing);
+
+    // Nor on water, and doors stay closed for people in the air.
+    at(-6, -16);
+    CHECK_FALSE(playtest.can_land());
+    at(0, 13.5f);
+    press_e(playtest);
+    CHECK(playtest.switch_target == nullptr);
+
+    playtest.landing = false;
+    at(0, 8);
+    press_e(playtest);
+    CHECK(playtest.landing);
+    fly_for(playtest, {SAPP_KEYCODE_D}, 300);
+    CHECK_FALSE(playtest.flying);
+    CHECK_EQ(playtest.player_object()->z, 0.0f);
+    CHECK_EQ(brooms(), 1);
+    float x = player_position(playtest).x;
+    CHECK(x > 0.5f); // They walk again after they land.
+
+    // The broom is there to take off again.
+    fly_for(playtest, {}, 5);
+    at(0, 8);
+    press_e(playtest);
+    CHECK(playtest.flying);
+    playtest.destroy();
+}
+
+TEST(Flight, NobodyEndsUpInsideABuilding)
+{
+    for (unsigned seed = 0; seed < 8; seed++)
+    {
+        Playtest playtest = use_in_brno("broomstick", 12);
+        press_e(playtest);
+        Random random = Random::create(seed);
+        for (int i = 0; i < 150; i++)
+        {
+            const int ways[] = {SAPP_KEYCODE_W, SAPP_KEYCODE_A, SAPP_KEYCODE_S,
+                                SAPP_KEYCODE_D};
+            const int lifts[] = {SAPP_KEYCODE_SPACE, SAPP_KEYCODE_C};
+            fly_for(playtest,
+                    {ways[random.range(0, 3)], ways[random.range(0, 3)],
+                     lifts[random.range(0, 1)]},
+                    20);
+            Object *player = playtest.player_object();
+            if (player->z >= 1)
+            {
+                CHECK(player->z >= height_under(*playtest.world.current,
+                                                {player->x, player->y}));
+            }
+            CHECK(player->z <= FLIGHT_CEILING);
+        }
+        playtest.destroy();
+    }
+}
+
+TEST(Flight, EveryStarCanBeCaughtAndTellsSomething)
+{
+    Playtest playtest = use_in_brno("broomstick", 12);
+    press_e(playtest);
+    std::vector<Vector3> stars;
+    for (auto &object : iter(playtest.world.current->objects))
+    {
+        if (strcmp(object.id, STAR_ID) == 0)
+        {
+            stars.push_back({object.x, object.z, object.y});
+            CHECK(strstr(star_fact(*playtest.world.current, object), "map") ==
+                  nullptr);
+        }
+    }
+    CHECK_EQ(stars.size(), 5);
+    for (Vector3 star : stars)
+    {
+        // Comes from the south, at the height of the star.
+        PhysicsBody &body = playtest.physics.bodies.get_assert(playtest.player);
+        body.area.pos = Vector2{star.x, star.z - 8} - body.area.siz * 0.5f;
+        playtest.player_object()->z = fminf(star.y, FLIGHT_CEILING);
+        playtest.current = nullptr;
+        for (int i = 0; i < 60 && !playtest.current; i++)
+        {
+            playtest.fly({0, 1}, 0);
+        }
+        REQUIRE_TRUE(playtest.current != nullptr);
+        CHECK(strlen(playtest.current->say) < sizeof(ScriptNode::say) - 1);
+    }
+    CHECK(strstr(playtest.current->say, "last star") != nullptr);
+    CHECK(playtest.world.player_inventory.has_item("Star", 5));
+    playtest.destroy();
+}
+
+TEST(Flight, ThingsInTheAirDontTakeUpSpace)
+{
+    Dispatcher disp = make_test_dispatcher();
+    Place *place = disp.world.current;
+    REQUIRE_TRUE(place->place_object({Object::Type::building, 3, 0, 0}));
+    Object star = {Object::Type::prop, 0, 0, 0, 12};
+    strcpy(star.id, STAR_ID);
+    REQUIRE_TRUE(place->place_object(star));
+    CHECK(place->get_object_at(0, 0)->type == Object::Type::building);
+    CHECK_FALSE(is_walkable(place, {0, 0}));
+    place->remove_object(0, 0, Object::Type::prop);
+    CHECK_FALSE(place->can_place_objtype(Object::Type::prop, 0, 0));
+    disp.destroy();
+}
+
 TEST(Playtest, PuzzlesOpenAtTheirProps)
 {
     for (const char *id : {"balance", "molecules", "pea_plants", "cauldron"})
@@ -2747,6 +2954,8 @@ TEST(Playtest, GardenPlantsTeachSomething)
         Object prop = {Object::Type::prop, 0, 2, 0};
         strcpy(prop.id, PROP_IDS[i]);
         world.first->place_object(prop);
+        // Outdoors, the player flies the broom.
+        world.first->interior = strcmp(prop.id, "broomstick") == 0;
         Playtest playtest = Playtest::create(world);
         playtest.current = nullptr;
         GuiTransition transition = GuiTransition::create();

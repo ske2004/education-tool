@@ -19,5 +19,9 @@ extern const size_t BUILDING_ID_COUNT;
 BuildingLook find_building_look(const char *id, unsigned seed,
                                 int floor_count);
 
+// How high a building is at a point relative to its middle, or 0 outside of it.
+float building_height(int floor_count, const char *id, unsigned seed,
+                      Vector2 at);
+
 GeneratedObject genmesh_generate_building(int floor_count, const char *id = "",
                                           unsigned seed = 0);

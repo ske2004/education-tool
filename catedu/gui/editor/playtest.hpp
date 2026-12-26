@@ -110,6 +110,9 @@ struct Playtest
     bool dance_pending = false;
     // Whether the player already has the marble that the clock dropped today.
     bool marble_caught = false;
+    // Whether the player rides the broom, and whether they are about to get off
+    bool flying = false;
+    bool landing = false;
 
     GlobeCloseup closeup = {};
     BoardCloseup board_closeup = {};
@@ -146,6 +149,15 @@ struct Playtest
     // Gives the player the marble if this is a clock that drops one right now.
     bool catches_marble(const Object *clock);
     void wear_wizard_hat();
+    // Gets the player on the broom, which leaves the ground.
+    void take_off(Object *broom);
+    // Whether there's room to stand right below the player.
+    bool can_land();
+    // Moves the player in the air by one step. `rise` is 1 to go up and -1 to
+    // go down.
+    void fly(Vector2 movement, float rise);
+    // The player's own object in this place
+    Object *player_object();
 
     // The closest object the player can use with E, or null.
     Object *find_interactable();

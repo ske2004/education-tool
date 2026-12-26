@@ -16,6 +16,9 @@ struct CharacterMotion
     // beats into the dance it is.
     bool dancing;
     float dance, beat;
+    // Whether it sits on a broom, and how far below it the ground or a roof is
+    bool riding;
+    float height_above;
 
     void face(Vector2 direction);
     // Moves the body by one simulation step.
@@ -31,6 +34,9 @@ struct CharacterPose
     float lift;
     // How much of the dance shows, from 0 to 1, and the beat it's at.
     float dance, beat;
+    // Whether it sits on a broom, and how far below that its shadow goes
+    bool riding;
+    float height_above;
 
     static CharacterPose create(const CharacterMotion &motion, float height);
 };

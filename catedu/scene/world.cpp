@@ -50,6 +50,13 @@ bool point_in_dimensions(int x, int y, RectI dimensions)
            dimensions.pos.y <= y && dimensions.pos.y + dimensions.siz.y > y;
 }
 
+// Props in the air don't claim any space, since there can be a building or a
+// road below them.
+static bool floats(const Object &object)
+{
+    return object.type == Object::Type::prop && object.z > 0;
+}
+
 // The player is a spawn marker that doesn't claim space, so it can share
 // tiles with roads. Lookups prefer the object the player is standing on.
 // Lookups also prefer bridge over water so bridges are returned over water.
@@ -57,10 +64,16 @@ Object *object_space(int x, int y, FreeList<Object> &objects)
 {
     Object *player = nullptr;
     Object *water = nullptr;
+    Object *floating = nullptr;
     for (auto &object : iter(objects))
     {
         if (point_in_dimensions(x, y, object_dimensions(object)))
         {
+            if (floats(object))
+            {
+                floating = &object;
+                continue;
+            }
             if (object.type == Object::Type::bridge)
             {
                 return &object;
@@ -83,7 +96,7 @@ Object *object_space(int x, int y, FreeList<Object> &objects)
     {
         return water;
     }
-    return player;
+    return player ? player : floating;
 }
 
 Object *object_space(int x, int y, Object::Type type, FreeList<Object> &objects)
@@ -257,12 +270,13 @@ bool Place::can_place_objtype(Object::Type type, int x, int y)
 
 Object *Place::place_object(Object object)
 {
-    if (!can_place_region(*this, object.type, object_dimensions(object)))
+    if (!floats(object) &&
+        !can_place_region(*this, object.type, object_dimensions(object)))
     {
         return nullptr;
     }
 
-    if (object.type != Object::Type::player)
+    if (object.type != Object::Type::player && !floats(object))
     {
         space.claim_region_rect(object_dimensions(object));
     }
@@ -278,10 +292,10 @@ Object *Place::place_object(Object object)
 static void remove_object_ptr(Place &place, Object *obj)
 {
     RectI dims = object_dimensions(*obj);
-    Object::Type type = obj->type;
+    bool claims = obj->type != Object::Type::player && !floats(*obj);
     place.objects.free(obj);
 
-    if (type != Object::Type::player)
+    if (claims)
     {
         for (int ty = dims.pos.y; ty < dims.pos.y + dims.siz.y; ty++)
         {
