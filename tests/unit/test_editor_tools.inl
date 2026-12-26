@@ -6,6 +6,7 @@
 #include "catedu/gui/editor/edit_delete.hpp"
 #include "catedu/gui/editor/edit_line.hpp"
 #include "catedu/gui/editor/playtest.hpp"
+#include "catedu/sys/json_fields.hpp"
 #include "catedu/scene/navigation.hpp"
 #include "catedu/genobj/balance.hpp"
 #include "catedu/genobj/chalk.hpp"
@@ -840,6 +841,30 @@ TEST(EditorRaycast, SkywardCameraDoesNotPlaceOrCrash)
     CHECK_FALSE(line.started);
 
     disp.destroy();
+}
+
+TEST(Camera, LooksAtAPointFromEverySide)
+{
+    for (Vector3 to : {Vector3{0, 0, 5}, Vector3{3, -4, 1}, Vector3{-2, 6, -3},
+                       Vector3{0, -1, -8}, Vector3{0, -9, 0}})
+    {
+        Camera camera = Camera::init(60);
+        camera.position = {10, 20, 30};
+        camera.look_at(camera.position + to);
+        CHECK(vector3_dot(camera.ray().direction, vector3_normalize(to)) >
+              0.9999f);
+    }
+}
+
+TEST(JsonFields, ReadsOnlyWholeVectors)
+{
+    float v[3] = {7, 8, 9};
+    CHECK_FALSE(json_match_vector3("{\"pos\": [1, 2]}", "pos", v));
+    CHECK_FALSE(json_match_vector3("{\"pos\": [1, 2, 3, 4]}", "pos", v));
+    CHECK_FALSE(json_match_vector3("{\"pos\": 1}", "pos", v));
+    CHECK(v[0] == 7 && v[1] == 8 && v[2] == 9);
+    CHECK(json_match_vector3("{\"pos\": [1.5, -2 , 3e1]}", "pos", v));
+    CHECK(v[0] == 1.5f && v[1] == -2 && v[2] == 30);
 }
 
 TEST(Navigation, WalkabilityMatchesTheObjectsOnEveryTile)

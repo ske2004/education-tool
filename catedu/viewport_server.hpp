@@ -30,6 +30,8 @@ struct ViewportServer : SokolSetup
 
     // Whether a frame was rendered but not sent yet
     bool frame_ready = false;
+    // Whether the next frame answers a render command
+    bool render_requested = false;
 
     // Original stdout fd (saved before redirect)
     int frame_fd = -1;

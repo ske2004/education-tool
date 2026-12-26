@@ -22,8 +22,36 @@ import demo  # noqa: E402
 from minds import Action, ClaudeMind, ScriptedMind, Situation, summarize_memory  # noqa: E402
 from town import DEFAULT_BINARY, Town, TownError  # noqa: E402
 from towngen import generate_town, place_resident_npcs  # noqa: E402
+from viewport import Viewport  # noqa: E402
 
 needs_engine = unittest.skipUnless(DEFAULT_BINARY.exists(), "the engine isn't built")
+
+
+@needs_engine
+@unittest.skipIf(os.name == "nt", "the viewport server doesn't support Windows")
+@unittest.skipIf(
+    sys.platform.startswith("linux") and not os.environ.get("DISPLAY"),
+    "the viewport server needs a display",
+)
+class ViewportTest(unittest.TestCase):
+    def test_render_shows_what_the_camera_sees(self):
+        with Viewport(width=160, height=120) as viewport:
+            down = viewport.render(pos=(0, 20, 0.0), look_at=(0, 0, 0))
+            up = viewport.render(pos=(0, 20, 0), look_at=(0, 40, 0))
+            again = viewport.render(pos=(0, 20, 0), look_at=(0, 0, 0))
+            zoomed = viewport.render(fov=20)
+
+            def blue_minus_green(frame):
+                return sum(frame.data[2::4]) - sum(frame.data[1::4])
+
+            self.assertLess(blue_minus_green(down), 0)  # Grass
+            self.assertGreater(blue_minus_green(up), 0)  # Sky
+            self.assertEqual(down.data, again.data)
+            self.assertNotEqual(zoomed.data, again.data)
+
+            viewport.resize(80, 60)
+            small = viewport.render()
+            self.assertEqual((small.width, small.height), (80, 60))
 
 
 @needs_engine

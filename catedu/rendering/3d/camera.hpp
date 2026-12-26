@@ -17,6 +17,8 @@ struct Camera
     static Camera init(float fov_deg);
     void set_aspect(float aspect);
     void rotate(float yaw, float pitch);
+    // Turns towards a point. Does nothing when the camera is at the point.
+    void look_at(Vector3 point);
     void rotate_around(Vector3 point, float yaw, float pitch);
     Ray3 ray();
     Ray3 screen_to_world_ray(Vector2 screen_pos, Vector2 viewport);

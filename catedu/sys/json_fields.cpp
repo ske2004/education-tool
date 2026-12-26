@@ -67,6 +67,38 @@ bool json_match_bool(const char *json, const char *key, bool *out)
     return false;
 }
 
+bool json_match_vector3(const char *json, const char *key, float out[3])
+{
+    char pattern[128];
+    snprintf(pattern, sizeof(pattern), "\"%s\"", key);
+    const char *p = strstr(json, pattern);
+    if (!p)
+        return false;
+    p += strlen(pattern);
+    while (*p == ' ' || *p == ':' || *p == '\t')
+        p++;
+
+    float values[3];
+    for (int i = 0; i < 3; i++)
+    {
+        if (*p != (i == 0 ? '[' : ','))
+            return false;
+        p++;
+        char *end;
+        values[i] = strtof(p, &end);
+        if (end == p)
+            return false;
+        p = end;
+        while (*p == ' ' || *p == '\t')
+            p++;
+    }
+    if (*p != ']')
+        return false;
+
+    memcpy(out, values, sizeof(values));
+    return true;
+}
+
 void appendf(std::string &out, const char *fmt, ...)
 {
     va_list args;

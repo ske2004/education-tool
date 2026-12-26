@@ -214,6 +214,10 @@ class Viewport:
         Supports both standard EVPF magic header (`EVPF` + width + height + RGBA)
         and binary header ([u32 width][u32 height][u32 size][RGBA]) formats.
         """
+        return self._read_tagged_frame()[1]
+
+    def _read_tagged_frame(self) -> Tuple[bool, Frame]:
+        """Reads the next frame, and whether it answers a render command."""
         first_4 = self._read_exact(4)
         if first_4 == b"EVPF":
             # EVPF magic header format
@@ -242,7 +246,8 @@ class Viewport:
 
         self.width = width
         self.height = height
-        return Frame(width=width, height=height, data=pixels)
+        frame = Frame(width=width, height=height, data=pixels)
+        return first_4 == b"EVPF", frame
 
     def render(
         self,
@@ -250,7 +255,11 @@ class Viewport:
         look_at: Optional[Sequence[float]] = None,
         fov: float = 60.0,
     ) -> Frame:
-        """Sends camera parameters and returns the rendered frame."""
+        """Moves the camera and returns the frame it sees.
+
+        Without `pos` the camera stays where it is, and without `look_at` it
+        keeps its direction. `fov` is vertical, in degrees.
+        """
         cmd: dict = {"cmd": "render", "fov": fov}
         if pos is not None:
             cmd["pos"] = [float(v) for v in pos]
@@ -258,7 +267,12 @@ class Viewport:
             cmd["look_at"] = [float(v) for v in look_at]
 
         self._send(cmd)
-        return self.read_frame()
+        # Frames from before the command may still be on their way.
+        for _ in range(100):
+            is_answer, frame = self._read_tagged_frame()
+            if is_answer:
+                return frame
+        raise ViewportError("The viewport server didn't answer the render command")
 
     def resize(self, width: int, height: int) -> None:
         """Resizes the offscreen render target."""

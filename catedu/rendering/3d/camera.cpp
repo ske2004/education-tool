@@ -55,6 +55,26 @@ void Camera::rotate(float yaw, float pitch)
     this->vp = make_vp(this);
 }
 
+void Camera::look_at(Vector3 point)
+{
+    Vector3 to = point - this->position;
+    float flat = sqrtf(to.x * to.x + to.z * to.z);
+    if (flat == 0 && to.y == 0)
+    {
+        return;
+    }
+
+    // Straight up or down there's no telling which way is up in the picture, so
+    // it stops just before that, and keeps its yaw.
+    if (flat > 0)
+    {
+        this->yaw = atan2f(to.x, to.z) * MATH_RAD_TO_DEG;
+    }
+    this->pitch =
+        clamp(atan2f(to.y, flat) * MATH_RAD_TO_DEG, -89.9f, 89.9f);
+    this->vp = make_vp(this);
+}
+
 void Camera::rotate_around(Vector3 point, float yaw, float pitch)
 {
     Vector3 pos = Matrix4::rotate_y(-yaw * MATH_DEG_TO_RAD) *

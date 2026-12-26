@@ -199,17 +199,22 @@ void ViewportServer::send_frame()
 #endif
 
     // Write binary frame: [u32 width][u32 height][u32 size][pixels]
-    uint32_t header[3];
-    header[0] = (uint32_t)width;
-    header[1] = (uint32_t)height;
-    header[2] = (uint32_t)(width * height * 4);
+    // A frame that answers a render command has "EVPF" in front, because the
+    // client may get older frames first.
+    uint32_t header[4];
+    memcpy(header, "EVPF", 4);
+    header[1] = (uint32_t)width;
+    header[2] = (uint32_t)height;
+    header[3] = (uint32_t)(width * height * 4);
+    int skip = render_requested ? 0 : 1;
+    render_requested = false;
 
 #ifndef _WIN32
-    write(frame_fd, header, sizeof(header));
-    write(frame_fd, pixels, header[2]);
+    write(frame_fd, header + skip, sizeof(header) - skip * 4);
+    write(frame_fd, pixels, header[3]);
 #else
-    _write(frame_fd, header, sizeof(header));
-    _write(frame_fd, pixels, header[2]);
+    _write(frame_fd, header + skip, sizeof(header) - skip * 4);
+    _write(frame_fd, pixels, header[3]);
 #endif
 }
 
@@ -230,9 +235,11 @@ void ViewportServer::poll_stdin()
     }
 #endif
 
-    // Process complete lines
+    // Process complete lines. The ones after a render command wait, so that they
+    // don't change the frame that answers it.
     size_t pos;
-    while ((pos = stdin_buf.find('\n')) != std::string::npos)
+    while (!render_requested &&
+           (pos = stdin_buf.find('\n')) != std::string::npos)
     {
         std::string line = stdin_buf.substr(0, pos);
         stdin_buf.erase(0, pos + 1);
@@ -258,7 +265,22 @@ void ViewportServer::handle_command(const char *json_line)
         return;
     }
 
-    if (strcmp(cmd, "resize") == 0)
+    if (strcmp(cmd, "render") == 0)
+    {
+        double fov = 0;
+        Vector3 point = {};
+        json_match_vector3(json_line, "pos", camera.position.values);
+        if (json_match_vector3(json_line, "look_at", point.values))
+        {
+            camera.look_at(point);
+        }
+        if (json_match_double(json_line, "fov", &fov) && fov > 0 && fov < 180)
+        {
+            camera.fov_deg = (float)fov;
+        }
+        render_requested = true;
+    }
+    else if (strcmp(cmd, "resize") == 0)
     {
         double w = 0, h = 0;
         json_match_double(json_line, "w", &w);
