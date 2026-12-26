@@ -2,6 +2,7 @@
 #include "catedu/gui/debug_panel.hpp"
 #include "catedu/gui/debugtree/debugtree.hpp"
 #include "catedu/gui/transition/transition.hpp"
+#include "catedu/rendering/screen_pass.hpp"
 #include "catedu/resources/resources.hpp"
 #include "catedu/scene/world_file.hpp"
 #include "catedu/sys/input.hpp"
@@ -150,7 +151,18 @@ void Entry::frame(void)
         DEBUG_TREE.show(pass);
     }
 
+    begin_screen_pass();
+    renderer.copy_to_screen();
     ux.end();
+    if (show_debug)
+    {
+        simgui_render();
+    }
+    else
+    {
+        ImGui::EndFrame();
+    }
+    end_screen_pass();
 
     // FIXME: We need to defer `editor.deinit`, because `deinit` removes the
     // target images, which are still in use during the UI pass.
@@ -163,22 +175,6 @@ void Entry::frame(void)
     {
         this->umka_module.reload();
     }
-
-    if (!show_debug)
-    {
-        // A pass over the whole screen takes the GPU time even when it's empty.
-        ImGui::EndFrame();
-        return;
-    }
-
-    sg_pass_action pass_action = {};
-    pass_action.colors[0].load_action = SG_LOADACTION_LOAD;
-    sg_pass imgui_pass = {};
-    imgui_pass.action = pass_action;
-    imgui_pass.swapchain = sglue_swapchain();
-    sg_begin_pass(&imgui_pass);
-    simgui_render();
-    sg_end_pass();
 }
 
 void Entry::cleanup(void)

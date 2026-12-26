@@ -66,7 +66,6 @@ struct UiTextBatch
 struct UiRenderingCore
 {
     UiBuffer buffer;
-    sg_pass_action pass_action;
     sg_bindings bindings;
     sg_pipeline pipeline;
     sg_shader shader;

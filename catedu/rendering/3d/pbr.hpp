@@ -95,6 +95,8 @@ struct Renderer
     // What `end_pass` draws
     sg_pass pass;
     bool to_screen;
+    // Whether the scene of this frame still has to go on the screen
+    bool scene_ready;
 
     // The scene for the screen is drawn here and then copied, so that only it
     // has many samples and not everything that comes on top.
@@ -119,10 +121,12 @@ struct Renderer
     // grouped, and then transparent ones in the order they were queued.
     void render_model(const Model &model, Params params);
     void end_pass();
+    // Puts what was drawn since `begin_pass` on the screen. Has to be called
+    // in the screen pass, see `screen_pass.hpp`.
+    void copy_to_screen();
 
     void start(sg_pass pass);
     void resize_scene(int width, int height);
-    void copy_to_screen();
     void upload_instances();
     void draw_shadows(Matrix4 light);
     void draw_queue(ModelQueue &queue, const struct ShadowView &shadow);

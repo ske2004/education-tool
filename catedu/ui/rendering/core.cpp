@@ -144,9 +144,6 @@ UiRenderingCore UiRenderingCore::init()
     result.bindings.vertex_buffers[0] = result.buffer.vertex_buffer;
     result.bindings.index_buffer = result.buffer.index_buffer;
 
-    result.pass_action.colors[0].load_action = SG_LOADACTION_LOAD;
-    result.pass_action.colors[0].store_action = SG_STOREACTION_STORE;
-
     result.text = make_text_batch();
 
     result.white_image = result.alloc_image(generate_white_image());
@@ -184,18 +181,12 @@ void UiRenderingCore::begin_pipeline()
     filter.color_bottom = 0xFFFFFFFF;
     filter.color_top = 0xFFFFFFFF;
 
-    sg_pass pass = {0};
-    pass.action = this->pass_action;
-    pass.swapchain = sglue_swapchain();
-    sg_begin_pass(&pass);
-
     sg_apply_pipeline(this->pipeline);
 }
 
 void UiRenderingCore::end_pipeline()
 {
     flush_text();
-    sg_end_pass();
 }
 
 UiImageId UiRenderingCore::alloc_image(UiImage image)

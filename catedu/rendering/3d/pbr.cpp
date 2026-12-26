@@ -3,7 +3,6 @@
 #include "sokol/sokol_app.h"
 #include <cstring>
 #include <math.h>
-#include <sokol/sokol_glue.h>
 #include <stdio.h>
 
 #define SHADOW_MAP_SIZE 2048
@@ -265,11 +264,11 @@ void Renderer::resize_scene(int width, int height)
 
 void Renderer::copy_to_screen()
 {
-    sg_pass pass = {};
-    pass.action.colors[0].load_action = SG_LOADACTION_DONTCARE;
-    pass.action.colors[0].store_action = SG_STOREACTION_STORE;
-    pass.swapchain = sglue_swapchain();
-    sg_begin_pass(&pass);
+    if (!scene_ready)
+    {
+        return;
+    }
+    scene_ready = false;
     sg_apply_pipeline(copy_pipeline);
     sg_bindings bindings = {};
     bindings.fs.images[SLOT_picture] = scene;
@@ -280,7 +279,6 @@ void Renderer::copy_to_screen()
     sg_apply_uniforms(SG_SHADERSTAGE_VS, SLOT_copy_vs_params,
                       SG_RANGE(params));
     sg_draw(0, 3, 1);
-    sg_end_pass();
 }
 
 void Renderer::start(sg_pass pass)
@@ -535,8 +533,5 @@ void Renderer::end_pass()
     draw_queue(transparent, shadow);
     sg_end_pass();
 
-    if (to_screen)
-    {
-        copy_to_screen();
-    }
+    scene_ready = scene_ready || to_screen;
 }
