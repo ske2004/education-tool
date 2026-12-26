@@ -3,6 +3,7 @@
 #include "catedu/genobj/character.hpp"
 #include "catedu/scene/space.hpp"
 #include "catedu/scene/inventory.hpp"
+#include "catedu/scene/plant_growth.hpp"
 #include "script.hpp"
 
 struct Place;
@@ -32,6 +33,8 @@ struct Object
     char id[32];
     // How far a globe is turned, in degrees. It isn't saved.
     float spin;
+    // What the player grows in a garden bed. It isn't saved.
+    PlantGrowth growth;
     // How a character is moving. It isn't saved.
     CharacterMotion motion;
     // Picks what a person without a known name looks like. It comes from where

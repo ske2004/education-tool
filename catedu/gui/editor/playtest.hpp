@@ -72,6 +72,15 @@ struct PuzzleCloseup
     bool at(const char *id) const;
 };
 
+// The player taking care of a garden bed
+struct GardenCloseup
+{
+    // Null when the player isn't at one.
+    Object *bed;
+    // Hours that the player skips, and are still left
+    float waiting;
+};
+
 // What the player learns from looking at a prop, or null when that's nothing
 const char *prop_fact(const char *id);
 
@@ -98,6 +107,7 @@ struct Playtest
     GlobeCloseup closeup = {};
     BoardCloseup board_closeup = {};
     PuzzleCloseup puzzle_closeup = {};
+    GardenCloseup garden_closeup = {};
 
     // Whole coordinates where a character would be inside something solid.
     std::set<std::pair<int, int>> blocked;
@@ -111,6 +121,8 @@ struct Playtest
     // Advances the clock by the frame's duration, and returns how many
     // simulation steps to run in the frame.
     int advance_clock(double frame_duration);
+    // Moves the time of the day, and everything that grows.
+    void advance_time(float hours);
     // Moves the player and the NPCs by a number of steps. Stops early when a
     // dialogue starts.
     void simulate(Input &input, GuiTransition &transition, int steps);
@@ -135,6 +147,12 @@ struct Playtest
     void show_balance(UiPass &user, Input &input, EditorCamera &camera);
     void show_molecules(UiPass &user, Input &input, EditorCamera &camera);
     void show_peas(UiPass &user, Input &input, EditorCamera &camera);
+    void look_at_bed(Object *bed);
+    // Skips a part of the hours that the player waits for.
+    void advance_waiting(int steps);
+    // Puts what has grown into the inventory.
+    void harvest(Object *bed);
+    void show_bed(UiPass &user, Input &input, EditorCamera &camera);
     // Makes the parts that a lesson or a puzzle puts on the closeup object.
     // Returns false when it keeps its idle part.
     bool closeup_parts(GeneratedObject &parts) const;

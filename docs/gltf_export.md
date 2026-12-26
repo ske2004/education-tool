@@ -73,7 +73,7 @@ Programmatic export is available via `export_world_gltf` in
   material, which glows at any time of day. Windows light up at night in the
   editor, but the file only has their color by day. The ball of a globe is a separate
   `globe_ball` node, which can be spun around its local Y axis, and the drawing
-  on a blackboard is a separate `blackboard_drawing` node. The beam of a balance
+  on a blackboard is a separate `blackboard_drawing` node. The beam of a balance,
   the atoms on a molecule board and the pea plants in their box are
   `balance_idle`, `molecules_idle` and `pea_plants_idle`. Object colors become `baseColorFactor`, converted from sRGB
   to linear as glTF requires.

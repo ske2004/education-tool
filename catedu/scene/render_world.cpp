@@ -11,6 +11,7 @@
 #include "catedu/genobj/wall.hpp"
 #include "catedu/genobj/item.hpp"
 #include "catedu/genobj/water.hpp"
+#include "catedu/genobj/growth.hpp"
 #include "catedu/genobj/high_grass.hpp"
 #include "catedu/genobj/prop.hpp"
 #include "catedu/genobj/bridge.hpp"
@@ -96,6 +97,11 @@ void emit_place_object(GenSink sink, const GenResources &resources,
     if (object.type == Object::Type::prop)
     {
         genobj_emit_prop(sink, resources, object.id, matrix, object.spin);
+        if (object.growth.crop != Crop::none || object.growth.water > 0)
+        {
+            genobj_emit_object(sink, resources,
+                               genmesh_generate_growth(object.growth), matrix);
+        }
         return;
     }
 

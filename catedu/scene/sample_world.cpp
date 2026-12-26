@@ -55,7 +55,7 @@ static void furnish(Place *place, const Furniture (&furniture)[N])
 // A garden with hedges around it, east of the monastery
 static void plant_garden(Place *outdoor)
 {
-    const int WEST = 26, EAST = 34, SOUTH = 12, NORTH = 21, MIDDLE = 30;
+    const int WEST = 26, EAST = 34, SOUTH = 12, NORTH = 24, MIDDLE = 30;
     auto put = [&](const char *id, int x, int y) {
         Furniture item[] = {{id, (float)x, (float)y}};
         furnish(outdoor, item);
@@ -95,9 +95,10 @@ static void plant_garden(Place *outdoor)
             {{"carrot_bed", 28, 14},  {"flower_bed", 32, 14},
              {"cabbage_bed", 28, 16}, {"pea_plants", 32, 16},
              {"tomato_bed", 28, 18},  {"sunflowers", 32, 18},
-             {"scarecrow", 30, 20},   {"beehive", 27, 20},
-             {"beehive", 28, 20},     {"bench", 32, 20},
-             {"barrel", 33, 20}});
+             {"seed_bed", 28, 21},    {"seed_bed", 32, 21},
+             {"scarecrow", 30, 23},   {"beehive", 27, 23},
+             {"beehive", 28, 23},     {"bench", 32, 23},
+             {"barrel", 33, 23}});
     place_with_id(outdoor, Object::Type::npc, 31, 15, "Gardener");
 }
 

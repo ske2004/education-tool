@@ -229,11 +229,23 @@ int Playtest::advance_clock(double frame_duration)
     int steps = (int)this->due_steps;
     this->due_steps -= steps;
 
-    this->world.time_of_day +=
-        steps * 24.0f / (DAY_LENGTH_MINUTES * 60.0f * STEPS_PER_SECOND);
-    if (this->world.time_of_day >= 24.0f) this->world.time_of_day -= 24.0f;
+    advance_time(steps * 24.0f / (DAY_LENGTH_MINUTES * 60.0f * STEPS_PER_SECOND));
 
     return steps;
+}
+
+void Playtest::advance_time(float hours)
+{
+    for (auto &place : iter(this->world.places))
+    {
+        for (auto &object : iter(place.objects))
+        {
+            object.growth.advance(hours, this->world.time_of_day);
+        }
+    }
+
+    this->world.time_of_day += hours;
+    if (this->world.time_of_day >= 24.0f) this->world.time_of_day -= 24.0f;
 }
 
 void Playtest::simulate(Input &input, GuiTransition &transition, int steps)
@@ -507,6 +519,8 @@ void Playtest::step(Input &input, GuiTransition &transition)
                     look_at_board(closest_interactable);
                 else if (strcmp(closest_interactable->id, "globe") == 0)
                     look_at_globe(closest_interactable);
+                else if (strcmp(closest_interactable->id, "seed_bed") == 0)
+                    look_at_bed(closest_interactable);
                 else
                     look_at_puzzle(closest_interactable);
             } else if (closest_interactable->type == Object::Type::npc) {
@@ -549,7 +563,7 @@ void Playtest::step(Input &input, GuiTransition &transition)
                                  "Abbot: Gregor Mendel lived in a monastery in Brno. He grew thousands of pea plants, and found out how parents pass on traits like the color of a flower. Try it with the peas!");
                     } else if (strcmp(id, "Gardener") == 0) {
                         snprintf(this->interaction_node.say, sizeof(this->interaction_node.say),
-                                 "Gardener: Which part of a plant do we eat? Of some it's the root, of others the leaves or the fruit. Look at the garden beds to find out, and don't miss the bees!");
+                                 "Gardener: Which part of a plant do we eat? Of some it's the root, of others the leaves or the fruit. Look at the beds to find out, then plant something yourself in the empty ones!");
                     } else {
                         snprintf(this->interaction_node.say, sizeof(this->interaction_node.say),
                                  "%s: Hello traveler! Explore the buildings to learn more.", id);
@@ -676,6 +690,7 @@ static const char *prop_hint(const char *id)
         {"balance", "Solve balance puzzles"},
         {"molecules", "Build molecules"},
         {"pea_plants", "Cross pea plants"},
+        {"seed_bed", "Take care of the garden bed"},
         {"carrot_bed", "Look at the carrots"},
         {"cabbage_bed", "Look at the cabbages"},
         {"tomato_bed", "Look at the tomatoes"},
@@ -721,6 +736,7 @@ Object *Playtest::closeup_object() const
 {
     return closeup.globe         ? closeup.globe
            : board_closeup.board ? board_closeup.board
+           : garden_closeup.bed  ? garden_closeup.bed
                                  : puzzle_closeup.object;
 }
 
@@ -818,14 +834,15 @@ static void describe_lesson(const MathLesson &lesson, char *text, size_t size)
 
 // Moves the camera to the front of an object that's about as tall as a
 // blackboard. It looks below the middle, to leave room for the window.
+// `offset` is where the camera is from an object that it sees outdoors.
 static void look_at_front(EditorCamera &camera, const Object &object,
-                          bool interior)
+                          bool interior, Vector3 offset = {0, 0.67f, -1.5f},
+                          float pitch = 0)
 {
     float yaw = interior ? 180.0f : 0;
-    Vector3 eye = Vector3{object.x, object.z + 0.67f, object.y} +
-                  Matrix4::rotate_y(-yaw * MATH_DEG_TO_RAD) *
-                      Vector3{0, 0, -1.5f};
-    camera.focus(eye, yaw, 0);
+    Vector3 eye = Vector3{object.x, object.z, object.y} +
+                  Matrix4::rotate_y(-yaw * MATH_DEG_TO_RAD) * offset;
+    camera.focus(eye, yaw, pitch);
 }
 
 // A button that's big enough to be easy to hit when it only has a digit
@@ -1317,6 +1334,144 @@ void Playtest::show_peas(UiPass &user, Input &input, EditorCamera &camera)
     }
 }
 
+struct CropText
+{
+    const char *name;
+    // What it looks like halfway, and when it can be picked
+    const char *halfway, *ripe;
+    // What the player gets, and how many
+    const char *item, *description;
+    int count;
+};
+
+static const CropText CROPS[CROP_COUNT] = {
+    {},
+    {"Carrots",
+     "The leaves send sugar down into the root. That's what makes a carrot "
+     "thick and sweet.",
+     "The carrots are ready! You planted seeds, and sunlight, air and water "
+     "did the rest.",
+     "Carrot", "Grown in the garden.", 12},
+    {"Tomatoes",
+     "After the flowers get pollen, each of them can turn into a tomato with "
+     "seeds inside.",
+     "The tomatoes are red and ready! Each one has seeds for many new plants.",
+     "Tomato", "Grown in the garden.", 20},
+    {"Sunflowers",
+     "The stems grow tall to reach more light, and turn the young flowers to "
+     "the sun.",
+     "The sunflowers are in bloom! One flower can make more than a thousand "
+     "seeds.",
+     "Sunflower", "Grown in the garden.", 4},
+};
+
+void Playtest::look_at_bed(Object *bed)
+{
+    this->garden_closeup = {bed, 0};
+}
+
+void Playtest::advance_waiting(int steps)
+{
+    // An hour takes two thirds of a second.
+    float hours = std::min(this->garden_closeup.waiting,
+                           steps * 1.5f / STEPS_PER_SECOND);
+    this->garden_closeup.waiting -= hours;
+    advance_time(hours);
+}
+
+void Playtest::harvest(Object *bed)
+{
+    if (bed->growth.ripe())
+    {
+        const CropText &crop = CROPS[(int)bed->growth.crop];
+        world.player_inventory.add_item(crop.item, crop.description, crop.count);
+        bed->growth.clear();
+    }
+}
+
+static const char *describe_growth(const PlantGrowth &growth, float time_of_day)
+{
+    if (growth.crop == Crop::none)
+        return "This bed is empty. What do you want to plant?";
+    if (growth.ripe())
+        return CROPS[(int)growth.crop].ripe;
+    if (growth.water <= 0)
+        return growth.sprouted()
+                   ? "The soil is dry, so the plants stopped growing. Their "
+                     "roots need water to drink."
+                   : "The soil is dry. A seed only wakes up when it gets "
+                     "water.";
+    if (!growth.sprouted())
+        return "The seeds are soaking up water. They don't need light yet, "
+               "because they have food inside.";
+    if (!is_daylight(time_of_day))
+        return "It's dark. Leaves need sunlight to make food, so the plants "
+               "wait for the morning.";
+    if (growth.grown < 0.6f)
+        return "They're up! Leaves make food from sunlight, air and water. "
+               "That's photosynthesis.";
+    return CROPS[(int)growth.crop].halfway;
+}
+
+void Playtest::show_bed(UiPass &user, Input &input, EditorCamera &camera)
+{
+    Object *bed = this->garden_closeup.bed;
+    PlantGrowth &growth = bed->growth;
+    // From above, to see both the soil and tall sunflowers
+    look_at_front(camera, *bed, world.current->interior, {0, 1.2f, -2.4f}, -14);
+
+    bool empty = growth.crop == Crop::none;
+    bool ripe = growth.ripe();
+    bool waiting = this->garden_closeup.waiting > 0;
+    bool thirsty = !empty && !ripe && growth.water < 0.5f;
+    bool leave = input.k[SAPP_KEYCODE_ESCAPE].pressed || walks_away(input);
+    bool next = input.k[SAPP_KEYCODE_E].pressed ||
+                input.k[SAPP_KEYCODE_ENTER].pressed;
+
+    char title[64] = "Garden bed";
+    if (!empty)
+        snprintf(title, sizeof(title), "%s: %d%% grown",
+                 CROPS[(int)growth.crop].name, (int)(growth.grown * 100));
+
+    auto actions = [&] {
+        for (int i = 1; empty && i < CROP_COUNT; i++)
+        {
+            if (button(user, CROPS[i].name, GREEN_BUTTON))
+            {
+                growth.plant((Crop)i);
+            }
+        }
+        // The buttons stay while the time passes, but only work after that.
+        if (ripe && (button(user, "Harvest", GREEN_BUTTON) || next))
+        {
+            harvest(bed);
+        }
+        if (thirsty)
+        {
+            if (button(user, "Water", {0.7, 0.85, 1, 1}) || next)
+            {
+                growth.pour_water();
+                next = false;
+            }
+        }
+        if (!empty && !ripe)
+        {
+            if ((button(user, "Wait an hour") || (next && !thirsty)) &&
+                !waiting)
+            {
+                this->garden_closeup.waiting = 1;
+            }
+        }
+    };
+    puzzle_window(user, title, describe_growth(growth, world.time_of_day),
+                  actions, [&] { leave |= button(user, "Step back"); });
+
+    if (leave)
+    {
+        this->garden_closeup = {};
+    }
+}
+
 // How high above the horizon to look at the globe from, in degrees. The view of
 // a continent is from above or below it, but not so much that the stand or the
 // ground gets in the way.
@@ -1697,6 +1852,13 @@ void Playtest::update(UiPass &user, Input &input, EditorCamera &camera,
     if (this->board_closeup.board)
     {
         show_board(user, input, camera);
+        return;
+    }
+
+    if (this->garden_closeup.bed)
+    {
+        advance_waiting(steps);
+        show_bed(user, input, camera);
         return;
     }
 

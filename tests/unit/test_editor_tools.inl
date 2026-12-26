@@ -14,6 +14,7 @@
 #include "catedu/genobj/chalk.hpp"
 #include "catedu/genobj/molecules.hpp"
 #include "catedu/genobj/peas.hpp"
+#include "catedu/genobj/growth.hpp"
 #include "catedu/genobj/prop.hpp"
 #include "catedu/genobj/render.hpp"
 #include "catedu/resources/resources.hpp"
@@ -2443,6 +2444,108 @@ TEST(Playtest, PuzzlesOpenAtTheirProps)
     }
 }
 
+TEST(PlantGrowth, NeedsWaterAndThenLight)
+{
+    const float NOON = 12, NIGHT = 23;
+    PlantGrowth growth = {};
+    growth.pour_water();
+    growth.advance(1, NOON);
+    CHECK(growth.grown == 0); // Nothing is planted.
+
+    growth = {};
+    growth.plant(Crop::carrots);
+    growth.advance(5, NOON);
+    CHECK(growth.grown == 0); // It's dry.
+
+    // Seeds sprout in the dark.
+    growth.pour_water();
+    growth.advance(1, NIGHT);
+    growth.advance(1, NIGHT);
+    CHECK(growth.sprouted());
+    float sprouted = growth.grown;
+    growth.advance(0.5f, NIGHT);
+    CHECK(growth.grown == sprouted); // Leaves need light.
+    growth.advance(0.25f, NOON);
+    CHECK(growth.grown > sprouted);
+
+    growth.advance(3, NIGHT);
+    CHECK(growth.water == 0);
+    float dry = growth.grown;
+    growth.advance(1, NOON);
+    CHECK(growth.grown == dry);
+
+    // Something that grows can't be planted over.
+    growth.plant(Crop::tomatoes);
+    CHECK(growth.crop == Crop::carrots);
+}
+
+TEST(PlantGrowth, LooksDifferentAsItGrows)
+{
+    for (int crop = 1; crop < CROP_COUNT; crop++)
+    {
+        for (int percent = 0; percent <= 100; percent++)
+        {
+            PlantGrowth growth = {(Crop)crop, percent / 100.0f, 0.5f};
+            GeneratedObject object = genmesh_generate_growth(growth);
+            CHECK(object.num_components >= 5);
+            for (size_t i = 0; i < object.num_components; i++)
+            {
+                const char *model = object.components[i].model;
+                const char *path = nullptr;
+                int submodel = 0;
+                CHECK(!model || find_model_source(model, &path, &submodel));
+            }
+        }
+    }
+}
+
+TEST(Playtest, PlayerGrowsAndHarvestsPlants)
+{
+    World world = World::create();
+    world.first->place_object({Object::Type::player, 0, 0, 0});
+    Object prop = {Object::Type::prop, 0, 2, 0};
+    strcpy(prop.id, "seed_bed");
+    world.first->place_object(prop);
+    Playtest playtest = Playtest::create(world);
+    playtest.current = nullptr;
+    playtest.world.time_of_day = 7;
+
+    GuiTransition transition = GuiTransition::create();
+    Input input = {};
+    input.k[SAPP_KEYCODE_E].pressed = true;
+    playtest.simulate(input, transition, 1);
+    Object *bed = playtest.closeup_object();
+    REQUIRE_TRUE(bed != nullptr);
+    CHECK_STREQ(bed->id, "seed_bed");
+    playtest.harvest(bed); // There's nothing yet.
+    CHECK_EQ(playtest.world.player_inventory.has_item("Tomato", 1), false);
+
+    // It's ready within a day when it's watered in time.
+    bed->growth.plant(Crop::tomatoes);
+    int hours = 0;
+    while (!bed->growth.ripe() && hours < 11)
+    {
+        if (bed->growth.water < 0.5f)
+        {
+            bed->growth.pour_water();
+        }
+        playtest.garden_closeup.waiting = 1;
+        for (int i = 0; i < 60; i++)
+        {
+            playtest.advance_waiting(1);
+        }
+        hours++;
+        CHECK(fabsf(playtest.world.time_of_day - (7 + hours)) < 0.01f);
+    }
+    CHECK(bed->growth.ripe());
+    CHECK(hours >= 8);
+
+    playtest.harvest(bed);
+    CHECK(playtest.world.player_inventory.has_item("Tomato", 20));
+    CHECK(bed->growth.crop == Crop::none);
+    playtest.destroy();
+}
+
 TEST(Playtest, GardenPlantsTeachSomething)
 {
     for (size_t i = 0; i < PROP_ID_COUNT; i++)
@@ -2487,7 +2590,7 @@ TEST(Playtest, PlayerCanWalkAroundTheGarden)
     CHECK_FALSE(playtest.can_stand({27, 12}));
     CHECK(walkable({20, 10}, {30, 13}));
     for (Vector2i point : {Vector2i{28, 15}, {28, 17}, {28, 19}, {32, 15},
-                           {32, 17}, {32, 19}})
+                           {32, 17}, {32, 19}, {28, 22}, {32, 22}})
     {
         CHECK(walkable({30, 13}, point));
     }

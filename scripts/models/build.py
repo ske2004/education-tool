@@ -774,6 +774,73 @@ def pea_flower_leaf(b):
     b.tube((0, -0.7, 0), (0, -1.05, 0), 0.08, "leaf_light", sides=6)
 
 
+# The plants that grow in a seed_bed. They stand on its soil, and get their size from
+# the engine.
+def seed_mound(b):
+    b.ball((0, 0.005, 0), (0.07, 0.03, 0.07), "soil", detail=2)
+
+
+def seedling(b):
+    b.tube((0, 0, 0), (0, 0.1, 0), 0.009, "leaf_light", sides=6)
+    for side in SIDES:
+        b.ball((side * 0.045, 0.11, 0), (0.05, 0.014, 0.03), "leaf_light", detail=2)
+
+
+def carrot_plant(b):
+    b.tube((0, 0, 0), (0, 0.06, 0), 0.055, "carrot", end_radius=0.04, sides=8)
+    for k in range(5):
+        turn = math.tau * k / 5
+        b.tube(
+            (0, 0.05, 0), (0.1 * math.cos(turn), 0.28, 0.1 * math.sin(turn)),
+            0.012, "leaf_light" if k % 2 else "leaf", end_radius=0.03, sides=5,
+        )  # fmt: skip
+
+
+def tomato_spots():
+    for k in range(5):
+        turn = k * 2.4
+        yield -math.cos(turn) * 0.12, 0.17 + k * 0.13, -math.sin(turn) * 0.17
+
+
+def tomato_plant(b):
+    b.tube((0, 0, 0), (0, 0.95, 0), 0.018, "wood_dark", sides=6)
+    for k in range(6):
+        turn = k * 2.4
+        b.ball(
+            (math.cos(turn) * 0.08, 0.17 + k * 0.13, math.sin(turn) * 0.1),
+            (0.13, 0.08, 0.13), "leaf" if k % 2 else "leaf_light",
+        )  # fmt: skip
+
+
+def tomato_flowers(b):
+    for x, y, z in tomato_spots():
+        for k in range(5):
+            turn = math.tau * k / 5
+            b.ball((x + 0.03 * math.cos(turn), y + 0.03 * math.sin(turn), z), (0.024, 0.024, 0.014), "petal_center")
+
+
+def tomato_fruits(b):
+    for x, y, z in tomato_spots():
+        b.ball((x, y, z), (0.06, 0.055, 0.06), "tint", detail=2)
+
+
+def sunflower_stem(b):
+    b.tube((0, 0, 0), (0, 1.1, 0), 0.025, "leaf", sides=6)
+    for k, y in enumerate((0.25, 0.5, 0.75)):
+        b.ball((0.1 if k % 2 else -0.1, y, 0), (0.12, 0.03, 0.08), "leaf_light")
+
+
+def sunflower_head(b):
+    for side in SIDES:
+        for k in range(12):
+            turn = math.tau * k / 12
+            b.ball(
+                (0.14 * math.cos(turn), 0.14 * math.sin(turn), side * 0.04),
+                (0.05, 0.05, 0.02), "petal_center",
+            )  # fmt: skip
+        b.tube((0, 0, 0), (0, 0, side * 0.075), 0.11, "wood_dark", sides=14)
+
+
 # What the engine builds puzzles from, see balance.cpp, molecules.cpp and peas.cpp
 # in catedu/genobj.
 PUZZLE_PARTS = {
@@ -785,6 +852,14 @@ PUZZLE_PARTS = {
     "pea_board_empty": pea_board_empty,
     "pea_flower": pea_flower,
     "pea_flower_leaf": pea_flower_leaf,
+    "seed_mound": seed_mound,
+    "seedling": seedling,
+    "carrot_plant": carrot_plant,
+    "tomato_plant": tomato_plant,
+    "tomato_flowers": tomato_flowers,
+    "tomato_fruits": tomato_fruits,
+    "sunflower_stem": sunflower_stem,
+    "sunflower_head": sunflower_head,
 }
 
 
@@ -1675,6 +1750,15 @@ def carrot_bed(b):
                 )  # fmt: skip
 
 
+def seed_bed(b):
+    # An empty bed that the player plants something in, see growth.cpp
+    garden_soil(b)
+    b.box((-0.72, 0.36, 0.3), (0.03, 0.3, 0.03), "wood_dark", bevel=0)
+    b.box((-0.72, 0.46, 0.3), (0.2, 0.13, 0.04), "cream", bevel=0)
+    for side in SIDES:  # A leaf on both sides of its sign
+        b.ball((-0.72, 0.46, 0.3 + side * 0.02), (0.05, 0.035, 0.01), "leaf")
+
+
 def cabbage_bed(b):
     garden_soil(b)
     for row in range(2):
@@ -1916,6 +2000,7 @@ MODELS = {
     "pea_plants": pea_plants,
     "pea_plants_idle": pea_plants_idle,
     "stained_glass": stained_glass,
+    "seed_bed": seed_bed,
     "carrot_bed": carrot_bed,
     "cabbage_bed": cabbage_bed,
     "tomato_bed": tomato_bed,
