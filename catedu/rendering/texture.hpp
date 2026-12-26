@@ -13,7 +13,8 @@ struct Texture
     bool if_crop;
     Rect crop;
 
-    static Texture init(const char *png_path);
+    // Mipmaps are smaller copies, which keep it calm where it's far away.
+    static Texture init(const char *png_path, bool mipmaps = false);
     void deinit();
 
     Texture uncropped();

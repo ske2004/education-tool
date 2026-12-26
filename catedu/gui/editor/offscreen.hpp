@@ -6,6 +6,8 @@ struct OffscreenTarget
     sg_attachments attachment;
     sg_image img;
     sg_image depth;
+    // Has all samples, and `img` has what they add up to.
+    sg_image samples;
     sg_sampler sampler;
     UiImageId id;
 };

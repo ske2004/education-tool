@@ -38,5 +38,10 @@ GeneratedObject genmesh_generate_wall(WallLook look)
         push_layer(obj, 0.26f, 0.3f, 1.03f, cut);
         break;
     }
+    obj.cover(Color::hex(0xC9BFAFFF), Surface::masonry);
+    obj.cover(Color::hex(0x9A948CFF), Surface::rock);
+    obj.cover(Color::hex(0xF3E6CBFF), Surface::plaster);
+    obj.cover(Color::hex(0xA8744CFF), Surface::wood);
+    obj.cover(Color::hex(0x7E5233FF), Surface::wood);
     return obj;
 }

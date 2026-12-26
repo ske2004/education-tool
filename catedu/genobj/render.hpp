@@ -29,6 +29,8 @@ struct GenDraw
     bool glow;
     // The color it changes to and shines in at night, if it isn't transparent.
     Vector4 night_color;
+    // Replaces the surfaces of the model when it isn't plain.
+    Surface surface;
 };
 
 // Receives the model instances that make up an object, so the same
@@ -55,6 +57,11 @@ struct GenRenderSink
 // The direction the sunlight travels in. The sun rises at 6:00, is highest at
 // 12:00 and sets at 18:00. At night it's moonlight, which is highest at 0:00.
 Vector3 sun_light_direction(float time_of_day);
+
+// The light that casts shadows in a place, and how dark they are
+Vector4 sky_color(float time_of_day);
+
+Atmosphere find_atmosphere(bool indoors, float time_of_day);
 
 // How brightly lamps shine: 0 by day, 1 at night, and in between at dusk and
 // dawn.

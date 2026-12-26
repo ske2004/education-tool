@@ -79,8 +79,23 @@ static Box3 box_at(Vector3 bottom, Vector3 size)
     return box3_translate(construct_box(Baseline::Bottom, size), bottom);
 }
 
+static void add_surfaces(GeneratedObject &object, const BuildingLook &look,
+                         Surface walls);
+
 static const Color STONE = Color::hex(0x8F9298FF);
 static const Color LAMPLIGHT = Color::hex(0xFFD98AFF);
+
+static void add_surfaces(GeneratedObject &object, const BuildingLook &look,
+                         Surface walls)
+{
+    object.cover(look.wall, walls);
+    object.cover(look.roof, look.gable || walls == Surface::masonry
+                                ? Surface::roof
+                                : Surface::asphalt);
+    object.cover(look.door, Surface::wood);
+    object.cover(STONE, Surface::rock);
+    object.cover(Color::hex(0xA9583FFF), Surface::brick);
+}
 
 // A nave with a tower in front, which the door is in
 static GeneratedObject generate_church(int floor_count,
@@ -115,6 +130,7 @@ static GeneratedObject generate_church(int floor_count,
     object.light_last(Color::hex(0xFFFFFFFF));
     object.push_model("church_door", origin, look.door);
     object.push_model("church_door_frame", origin);
+    add_surfaces(object, look, Surface::plaster);
     return object;
 }
 
@@ -151,6 +167,7 @@ static GeneratedObject generate_monastery(int floor_count,
     object.push_model("church_cross", {0, top + 5.35f, 0});
     object.push_model("church_door", origin, look.door);
     object.push_model("church_door_frame", origin);
+    add_surfaces(object, look, Surface::plaster);
     return object;
 }
 
@@ -195,6 +212,7 @@ static GeneratedObject generate_cathedral(int floor_count,
     object.light_last(Color::hex(0xFFFFFFFF));
     object.push_model("church_door", origin, look.door);
     object.push_model("church_door_frame", origin);
+    add_surfaces(object, look, Surface::masonry);
     return object;
 }
 
@@ -241,6 +259,7 @@ static GeneratedObject generate_castle_school(int floor_count,
     }
     object.push_model("church_door", origin, look.door);
     object.push_model("church_door_frame", origin);
+    add_surfaces(object, look, Surface::masonry);
     return object;
 }
 
@@ -296,6 +315,9 @@ GeneratedObject genmesh_generate_building(int floor_count, const char *id,
     const Color white = Color::hex(0xFFFFFFFF);
     const Color glass = Color::hex(0x8CCBF0FF);
     const Color dark = Color::hex(0x4C5F78FF);
+
+    const Surface walls =
+        strcmp(id, "school") == 0 ? Surface::brick : Surface::plaster;
 
     // Walls, with a stone base and corners
     object.push_colored_box(
@@ -364,6 +386,7 @@ GeneratedObject genmesh_generate_building(int floor_count, const char *id,
         {
             add_old_town_hall(object, top, look);
         }
+        add_surfaces(object, look, walls);
         return object;
     }
 
@@ -410,6 +433,7 @@ GeneratedObject genmesh_generate_building(int floor_count, const char *id,
         }
     }
 
+    add_surfaces(object, look, walls);
     return object;
 }
 

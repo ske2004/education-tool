@@ -19,6 +19,8 @@ static void init_callback(void *userdata)
     desc.buffer_pool_size = 1024;
     desc.image_pool_size = 512;
     desc.sampler_pool_size = 512;
+    // The pictures in the editor take 15, and the default is 16.
+    desc.attachments_pool_size = 64;
     sg_setup(&desc);
 
     userdata_to_setup(userdata)->init();
@@ -81,8 +83,8 @@ sapp_desc sokol_setup_default(const char *title, SokolSetup *setup)
     r.height = 768 * sapp_dpi_scale();
     r.icon.sokol_default = false;
 
-    // TODO: Figure out why this breaks offscreen rendering
-    // r.sample_count = 2;
+    // The renderer smooths the edges of the scene itself.
+    r.sample_count = 1;
 
     // System settings
     r.enable_clipboard = true;

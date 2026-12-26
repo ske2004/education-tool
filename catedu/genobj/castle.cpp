@@ -49,5 +49,8 @@ GeneratedObject genmesh_generate_castle(int floor_count)
         object.push_colored_box(box3_translate(construct_box(Baseline::Bottom, {0.4f, 0.8f, 0.8f}), {3.8f, roof_y, (float)i}), Color::hex(CASTLE_COLOR_STONE), true);
     }
 
+    object.cover(Color::hex(CASTLE_COLOR_STONE), Surface::masonry);
+    object.cover(Color::hex(CASTLE_COLOR_DARK), Surface::masonry);
+    object.cover(Color::hex(CASTLE_COLOR_DOOR), Surface::wood);
     return object;
 }

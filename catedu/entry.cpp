@@ -92,6 +92,8 @@ void Entry::frame(void)
     }
 
     fps.update();
+    // Starts over before floats get too coarse for the waves.
+    renderer.seconds = fmodf(renderer.seconds + sapp_frame_duration(), 3600);
 
     bool reload_module = false;
 

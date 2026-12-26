@@ -3,26 +3,64 @@
 #include "cgltf/cgltf.h"
 
 #include <catedu/core/alloc/allocator.hpp>
+#include "lib/stb/stb_image.h"
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
-float *merge_buffers(float *pos, float *norm, float *uv, size_t vertex_count)
+static float *merge_buffers(float *pos, float *norm, float *uv,
+                            size_t vertex_count)
 {
     float *result =
-        (float *)ALLOCATOR_MALLOC.alloc(vertex_count * 8 * sizeof(float));
+        (float *)ALLOCATOR_MALLOC.alloc(vertex_count * MODEL_VERTEX_FLOATS * sizeof(float));
 
     for (size_t i = 0; i < vertex_count; i++)
     {
-        result[i * 8 + 0] = pos[i * 3 + 0];
-        result[i * 8 + 1] = pos[i * 3 + 1];
-        result[i * 8 + 2] = pos[i * 3 + 2];
-        result[i * 8 + 3] = norm[i * 3 + 0];
-        result[i * 8 + 4] = norm[i * 3 + 1];
-        result[i * 8 + 5] = norm[i * 3 + 2];
-        result[i * 8 + 6] = uv[i * 2 + 0];
-        result[i * 8 + 7] = uv[i * 2 + 1];
+        result[i * MODEL_VERTEX_FLOATS + 0] = pos[i * 3 + 0];
+        result[i * MODEL_VERTEX_FLOATS + 1] = pos[i * 3 + 1];
+        result[i * MODEL_VERTEX_FLOATS + 2] = pos[i * 3 + 2];
+        result[i * MODEL_VERTEX_FLOATS + 3] = norm[i * 3 + 0];
+        result[i * MODEL_VERTEX_FLOATS + 4] = norm[i * 3 + 1];
+        result[i * MODEL_VERTEX_FLOATS + 5] = norm[i * 3 + 2];
+        result[i * MODEL_VERTEX_FLOATS + 6] = uv[i * 2 + 0];
+        result[i * MODEL_VERTEX_FLOATS + 7] = uv[i * 2 + 1];
+        result[i * MODEL_VERTEX_FLOATS + 8] = 0;
     }
     return result;
+}
+
+// A texture "palette.png" can have a "palette_surface.png", whose red values say
+// what each color is made of.
+static void read_surfaces(const char *texture_path, float *vertices,
+                          size_t vertex_count)
+{
+    char path[1024];
+    const char *dot = strrchr(texture_path, '.');
+    snprintf(path, sizeof path, "%.*s_surface.png", (int)(dot - texture_path),
+             texture_path);
+    FILE *file = fopen(path, "rb");
+    if (!file)
+    {
+        return;
+    }
+    int width, height, channels;
+    stbi_uc *pixels =
+        stbi_load_from_file(file, &width, &height, &channels, 4);
+    fclose(file);
+    if (!pixels)
+    {
+        return;
+    }
+    for (size_t i = 0; i < vertex_count; i++)
+    {
+        float *vertex = vertices + i * MODEL_VERTEX_FLOATS;
+        float u = vertex[6] - floorf(vertex[6]);
+        float v = vertex[7] - floorf(vertex[7]);
+        int x = clamp((int)(u * width), 0, width - 1);
+        int y = clamp((int)(v * height), 0, height - 1);
+        vertex[8] = pixels[(y * width + x) * 4];
+    }
+    stbi_image_free(pixels);
 }
 
 bool RawModel::load_gltf(const char *path, RawModel &dest)
@@ -211,9 +249,16 @@ bool Model::load_from_raw(RawModel &raw, Model &dest, int submodel)
     fprintf(stderr, "UV: %p\n", uv);
 
     float *buf = merge_buffers(pos, norm, uv, vertex_count);
+    char texture_path[1024];
+    bool textured =
+        raw.submodel_texture_path(submodel, texture_path, sizeof texture_path);
+    if (textured)
+    {
+        read_surfaces(texture_path, buf, vertex_count);
+    }
 
     sg_buffer_desc vertex_buffer_desc = {};
-    vertex_buffer_desc.data = {buf, vertex_count * 8 * sizeof(float)};
+    vertex_buffer_desc.data = {buf, vertex_count * MODEL_VERTEX_FLOATS * sizeof(float)};
     vertex_buffer_desc.label = "model-vertex-buffer";
     vertex_buffer_desc.type = SG_BUFFERTYPE_VERTEXBUFFER;
     dest.vertex_buffer = sg_make_buffer(vertex_buffer_desc);
@@ -228,10 +273,9 @@ bool Model::load_from_raw(RawModel &raw, Model &dest, int submodel)
 
     dest.index_count = index_count;
 
-    char texture_path[1024];
-    if (raw.submodel_texture_path(submodel, texture_path, sizeof texture_path))
+    if (textured)
     {
-        dest.texture = Texture::init(texture_path);
+        dest.texture = Texture::init(texture_path, true);
     }
 
     return true;

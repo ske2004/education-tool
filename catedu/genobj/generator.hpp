@@ -1,4 +1,5 @@
 #pragma once
+#include "catedu/rendering/surface.hpp"
 #include "catedu/core/math/math.hpp"
 #include "catedu/rendering/color.hpp"
 
@@ -25,6 +26,8 @@ struct GeneratedObjectComponent
     float scale;
     // Changes to this color at night and shines, unless it's transparent.
     Color night_color;
+    // What it's made of, or plain to keep the surfaces of its model
+    Surface surface;
 };
 
 struct GeneratedObject
@@ -41,6 +44,8 @@ struct GeneratedObject
     void swing_last(Vector3 pivot, float angle);
     // Makes the last component shine in this color at night.
     void light_last(Color night_color);
+    // Makes all plain components of this color of a material.
+    void cover(Color color, Surface surface);
     // Raises the +X side of the last component.
     void tilt_last(Vector3 pivot, float angle);
 };

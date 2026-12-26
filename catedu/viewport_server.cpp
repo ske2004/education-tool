@@ -83,7 +83,10 @@ void ViewportServer::create_offscreen(int w, int h)
     img_desc.height = h;
     img_desc.pixel_format = SG_PIXELFORMAT_RGBA8;
 
+    img_desc.sample_count = 1;
     color_img = sg_make_image(&img_desc);
+    img_desc.sample_count = RENDER_SAMPLES;
+    samples_img = sg_make_image(&img_desc);
 
     img_desc.pixel_format = SG_PIXELFORMAT_DEPTH;
     depth_img = sg_make_image(&img_desc);
@@ -94,13 +97,14 @@ void ViewportServer::create_offscreen(int w, int h)
     sampler = sg_make_sampler(&sampler_desc);
 
     sg_attachments_desc att_desc = {};
-    att_desc.colors[0].image = color_img;
+    att_desc.colors[0].image = samples_img;
+    att_desc.resolves[0].image = color_img;
     att_desc.depth_stencil.image = depth_img;
     attachment = sg_make_attachments(att_desc);
 
     offscreen_pa = {};
     offscreen_pa.colors[0].load_action = SG_LOADACTION_CLEAR;
-    offscreen_pa.colors[0].store_action = SG_STOREACTION_STORE;
+    offscreen_pa.colors[0].store_action = SG_STOREACTION_DONTCARE;
     offscreen_pa.colors[0].clear_value = {0.2f, 0.2f, 0.7f, 1.0f};
 
     // Allocate pixel buffers
@@ -114,6 +118,7 @@ void ViewportServer::destroy_offscreen()
 {
     sg_destroy_attachments(attachment);
     sg_destroy_image(color_img);
+    sg_destroy_image(samples_img);
     sg_destroy_image(depth_img);
     sg_destroy_sampler(sampler);
 }

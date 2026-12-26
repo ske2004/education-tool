@@ -313,15 +313,19 @@ Dispatcher generate_sample_world()
 
     // === River ===
     // The Svratka, which crosses the southern road
-    for (int x = -14; x <= 14; x += 2)
-    {
-        if (x != 0 && x != -2 && x != 2)
-        { // Bridge gap over the road
-            outdoor->place_object({Object::Type::water, 0, (float)x, -16});
-        }
-    }
     // Bridge (road)
     outdoor->place_object({Object::Type::road, 0, 0, -16});
+    for (int x = -20; x <= 20; x++)
+    {
+        for (int y = -17; y <= -15; y++)
+        {
+            if (x < -2 || x > 1)
+            {
+                outdoor->place_object(
+                    {Object::Type::water, 0, (float)x, (float)y});
+            }
+        }
+    }
 
     // === Animals ===
     outdoor->place_object({Object::Type::animal, 0, 9, 9});

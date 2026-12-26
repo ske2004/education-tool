@@ -24,5 +24,10 @@ GeneratedObject genmesh_generate_tree()
         box3_translate(construct_box(Baseline::Bottom, {0.7, 0.8, 0.7}), {0, 2.8, 0}),
         Color::hex(0x90EE90FF), true);
         
+    // The trunk comes first.
+    for (size_t i = 0; i < obj.num_components; i++)
+    {
+        obj.components[i].surface = i == 0 ? Surface::wood : Surface::leaves;
+    }
     return obj;
 }

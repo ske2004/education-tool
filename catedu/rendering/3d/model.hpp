@@ -18,6 +18,9 @@ struct RawModel
 
 void print_info(RawModel &model);
 
+// Position, normal, texture coordinates and the surface
+#define MODEL_VERTEX_FLOATS 9
+
 struct Model
 {
     sg_buffer vertex_buffer;

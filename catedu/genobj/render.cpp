@@ -69,15 +69,38 @@ static void apply_lighting(Params &params, float time_of_day)
     }
 }
 
+#define ROOM_LIGHT_DIRECTION Vector3{-0.45f, -1.0f, -0.75f}
+
 // Lamps keep rooms bright. It's a bit warmer and darker at night.
 static void apply_room_lighting(Params &params, float time_of_day)
 {
     float night = glow_strength(time_of_day);
-    params.light_dir = {-0.45f, -1.0f, -0.75f};
+    params.light_dir = ROOM_LIGHT_DIRECTION;
     params.light_color = lerp(Vector4{0.62f, 0.6f, 0.55f, 1},
                               Vector4{0.62f, 0.5f, 0.34f, 1}, night);
     params.ambient_color = lerp(Vector4{0.5f, 0.49f, 0.5f, 1},
                                 Vector4{0.38f, 0.34f, 0.36f, 1}, night);
+}
+
+Vector4 sky_color(float time_of_day)
+{
+    const Vector4 day = {0.5f, 0.7f, 1, 1}, sunset = {0.8f, 0.4f, 0.2f, 1},
+                  night = {0.02f, 0.05f, 0.1f, 1};
+    float brightness = day_intensity_at(time_of_day) * 2;
+    return brightness > 1 ? lerp(sunset, day, brightness - 1)
+                          : lerp(night, sunset, brightness);
+}
+
+Atmosphere find_atmosphere(bool indoors, float time_of_day)
+{
+    if (indoors)
+    {
+        return {ROOM_LIGHT_DIRECTION, 0.5f, {0.85f, 0.85f, 0.8f, 1}, true};
+    }
+    // When the sun is low, its shadows would reach over the whole town.
+    Vector3 light = vector3_normalize(sun_light_direction(time_of_day));
+    float shadows = clamp((-light.y - 0.15f) / 0.2f, 0.0f, 1.0f);
+    return {light, shadows * 0.9f, sky_color(time_of_day), true};
 }
 
 static void render_draw(void *user, const GenDraw &draw)
@@ -87,6 +110,7 @@ static void render_draw(void *user, const GenDraw &draw)
     Params vs_params = {};
     vs_params.color_mul = draw.color;
     vs_params.model = draw.matrix;
+    vs_params.surface = draw.surface;
     vs_params.lightness = draw.glow ? glow_strength(render->time_of_day)
                                    : render->lightness;
     if (render->indoors)
@@ -133,6 +157,7 @@ void genobj_emit_object(GenSink sink, const GenResources &resources,
         GenDraw draw = {&resources.box, "cube", matrix * box,
                         component.color.to_vector4()};
         draw.night_color = component.night_color.to_vector4();
+        draw.surface = component.surface;
         if (component.model)
         {
             TableId id = resources.spec->find_model_by_name(component.model);

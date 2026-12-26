@@ -49,31 +49,7 @@ void show_backdrop(Renderer &renderer, ResourceSpec &resources, float time_of_da
         Matrix4::translate(renderer.camera.position) * Matrix4::scale(32);
     vs_params.lightness = 1.0f;
     
-    // Calculate sky color
-    float t = time_of_day / 24.0f;
-    float angle = t * 3.14159265f * 2.0f;
-    float day_intensity = sinf(angle - 3.14159265f / 2.0f) * 0.5f + 0.5f;
-    
-    Vector4 day_sky = {0.5f, 0.7f, 1.0f, 1.0f};
-    Vector4 night_sky = {0.02f, 0.05f, 0.1f, 1.0f};
-    Vector4 sunset_sky = {0.8f, 0.4f, 0.2f, 1.0f};
-    
-    Vector4 sky_color;
-    if (day_intensity > 0.5f) {
-        float f = (day_intensity - 0.5f) * 2.0f;
-        sky_color = {
-            sunset_sky.x + (day_sky.x - sunset_sky.x) * f,
-            sunset_sky.y + (day_sky.y - sunset_sky.y) * f,
-            sunset_sky.z + (day_sky.z - sunset_sky.z) * f, 1.0f};
-    } else {
-        float f = day_intensity * 2.0f;
-        sky_color = {
-            night_sky.x + (sunset_sky.x - night_sky.x) * f,
-            night_sky.y + (sunset_sky.y - night_sky.y) * f,
-            night_sky.z + (sunset_sky.z - night_sky.z) * f, 1.0f};
-    }
-    
-    vs_params.color_mul = sky_color;
+    vs_params.color_mul = sky_color(time_of_day);
     // Set dummy lighting to avoid uninitialized memory issues in shader
     vs_params.light_dir = {0, -1, 0};
     vs_params.light_color = {1, 1, 1, 1};
@@ -168,7 +144,8 @@ void emit_place_ground(GenSink sink, const GenResources &resources,
     {
         // The floor model's top face sits at y = -0.6.
         sink.draw(sink.user, {&resources.grass_floor, "grass_floor",
-                              Matrix4::translate({0, 0.6f, 0}), {1, 1, 1, 1}});
+                              Matrix4::translate({0, 0.6f, 0}), {1, 1, 1, 1},
+                              false, {}, Surface::grass});
     }
 }
 
@@ -191,6 +168,7 @@ void render_place(Place &place, Renderer &renderer, ResourceSpec &resources,
     GenRenderSink render_closeup = {&renderer, time_of_day, 0.6f};
     render.indoors = render_closeup.indoors = place.interior;
     Room room = Room::find(place, true);
+    renderer.atmosphere = find_atmosphere(place.interior, time_of_day);
 
     for (auto &object : iter(place.objects))
     {

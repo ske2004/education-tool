@@ -3,6 +3,7 @@
 #include "lib/stb/stb_image.h"
 #include <assert.h>
 #include <stdio.h>
+#include <vector>
 
 #ifdef _WIN32
 #include <io.h>
@@ -12,7 +13,8 @@
 #include <unistd.h>
 #endif
 
-void init_sampler_tex(sg_sampler &s, sg_image &i, Vector2 size, Buffer data)
+void init_sampler_tex(sg_sampler &s, sg_image &i, Vector2 size, Buffer data,
+                      bool mipmaps)
 {
     sg_image_desc idesc = {};
     idesc.width = size.x;
@@ -21,7 +23,43 @@ void init_sampler_tex(sg_sampler &s, sg_image &i, Vector2 size, Buffer data)
     idesc.label = "educat-generic-image";
     idesc.data.subimage[0][0].ptr = data.data;
     idesc.data.subimage[0][0].size = data.size;
+    std::vector<std::vector<unsigned char>> levels;
+    int width = idesc.width, height = idesc.height;
+    while (mipmaps && (width > 1 || height > 1) &&
+           (int)levels.size() + 1 < SG_MAX_MIPMAPS)
+    {
+        const unsigned char *from = levels.empty()
+                                        ? (const unsigned char *)data.data
+                                        : levels.back().data();
+        int w = width > 1 ? width / 2 : 1, h = height > 1 ? height / 2 : 1;
+        std::vector<unsigned char> level(w * h * 4);
+        for (int i = 0; i < w * h * 4; i++)
+        {
+            int x = i / 4 % w * 2, y = i / 4 / w * 2, channel = i % 4;
+            int x1 = x + 1 < width ? x + 1 : width - 1;
+            int y1 = y + 1 < height ? y + 1 : height - 1;
+            x = x < width ? x : width - 1;
+            y = y < height ? y : height - 1;
+            auto at = [&](int px, int py) {
+                return from[(py * width + px) * 4 + channel];
+            };
+            level[i] = (at(x, y) + at(x1, y) + at(x, y1) + at(x1, y1) + 2) / 4;
+        }
+        levels.push_back(std::move(level));
+        width = w;
+        height = h;
+    }
+    for (size_t i = 0; i < levels.size(); i++)
+    {
+        idesc.data.subimage[0][i + 1] = {levels[i].data(), levels[i].size()};
+    }
+    idesc.num_mipmaps = (int)levels.size() + 1;
     sg_sampler_desc sdesc = {};
+    if (!levels.empty())
+    {
+        sdesc.mipmap_filter = SG_FILTER_LINEAR;
+        sdesc.max_anisotropy = 4;
+    }
     sdesc.min_filter = SG_FILTER_LINEAR;
     sdesc.mag_filter = SG_FILTER_LINEAR;
     sdesc.wrap_u = SG_WRAP_REPEAT;
@@ -32,7 +70,7 @@ void init_sampler_tex(sg_sampler &s, sg_image &i, Vector2 size, Buffer data)
     s = sg_make_sampler(sdesc);
 }
 
-Texture Texture::init(const char *png_path)
+Texture Texture::init(const char *png_path, bool mipmaps)
 {
     assert(png_path && "Texture::init: png_path is null");
     if (access(png_path, F_OK) != 0)
@@ -59,7 +97,7 @@ Texture Texture::init(const char *png_path)
     }
 
     init_sampler_tex(result.sysid_sampler, result.sysid_texture, data_dims,
-                     data_buf);
+                     data_buf, mipmaps);
 
     stbi_image_free(data);
 

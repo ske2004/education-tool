@@ -14,6 +14,7 @@ struct ViewportServer : SokolSetup
     Dispatcher world;
 
     // Offscreen FBO
+    sg_image samples_img; // resolves into color_img
     sg_image color_img;
     sg_image depth_img;
     sg_sampler sampler;

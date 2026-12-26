@@ -80,6 +80,29 @@ CELL_PX = 8  # ...each a square this wide, so filtering doesn't mix them.
 TO_BLENDER = Matrix(((1, 0, 0), (0, 0, -1), (0, 1, 0))).to_4x4()
 
 
+# What colors are made of, with the numbers from catedu/rendering/surface.hpp
+SURFACES = {
+    3: ("water", "ocean"),
+    8: ("wood", "wood_dark"),
+    9: ("leaf", "leaf_light", "cabbage", "straw"),
+    10: ("metal", "metal_dark", "brass", "copper"),
+    12: ("stone", "stone_light", "terracotta", "soil", "paving", "paving_dark"),
+}
+
+
+def write_palette_surfaces(path):
+    size = CELLS * CELL_PX
+    names = list(PALETTE)
+    found = {name: number for number, group in SURFACES.items() for name in group}
+    pixels = bytearray()
+    for y in range(size):
+        for x in range(size):
+            cell = y // CELL_PX * CELLS + x // CELL_PX
+            name = names[cell] if cell < len(names) else None
+            pixels += bytes((found.get(name, 0), 0, 0, 255))
+    save_png(path, size, size, bytes(pixels))
+
+
 def write_palette(path):
     size = CELLS * CELL_PX
     colors = list(PALETTE.values())
@@ -2543,6 +2566,7 @@ def main(names):
     if unknown:
         sys.exit(f"Unknown models: {', '.join(unknown)}. Known: {', '.join(MODELS)}")
     write_palette(OUT / "palette.png")
+    write_palette_surfaces(OUT / "palette_surface.png")
     for name in names or MODELS:
         builder = Builder()
         MODELS[name](builder)

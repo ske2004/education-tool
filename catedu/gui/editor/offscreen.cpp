@@ -1,5 +1,6 @@
 #include "offscreen.hpp"
 #include "catedu/core/storage/stack.hpp"
+#include "catedu/rendering/3d/pbr.hpp"
 #include <cstdio>
 
 Stack<OffscreenTarget> cache;
@@ -21,13 +22,17 @@ static OffscreenTarget create(UiRenderingCore *core, Vector2i size)
     sampler_desc.wrap_u = SG_WRAP_CLAMP_TO_EDGE;
     sampler_desc.wrap_v = SG_WRAP_CLAMP_TO_EDGE;
 
+    img_desc.sample_count = 1;
     target.img = sg_make_image(&img_desc);
+    img_desc.sample_count = RENDER_SAMPLES;
+    target.samples = sg_make_image(&img_desc);
     img_desc.pixel_format = SG_PIXELFORMAT_DEPTH;
     target.depth = sg_make_image(&img_desc);
     target.sampler = sg_make_sampler(&sampler_desc);
 
     sg_attachments_desc att_desc = {};
-    att_desc.colors[0].image = target.img;
+    att_desc.colors[0].image = target.samples;
+    att_desc.resolves[0].image = target.img;
     att_desc.depth_stencil.image = target.depth;
     target.attachment = sg_make_attachments(att_desc);
 
@@ -51,7 +56,7 @@ sg_pass_action offscreen_pass_action()
 {
     sg_pass_action result = {};
     result.colors[0].load_action = SG_LOADACTION_CLEAR;
-    result.colors[0].store_action = SG_STOREACTION_STORE;
+    result.colors[0].store_action = SG_STOREACTION_DONTCARE;
     result.colors[0].clear_value = {0.0f, 0.0f, 0.0f, 0.0f};
     return result;
 }
@@ -82,6 +87,7 @@ void offscreen_deinit_targets(UiRenderingCore *core)
     for (size_t i = 0; i < cache.count; i++)
     {
         sg_destroy_image(cache[i].depth);
+        sg_destroy_image(cache[i].samples);
         sg_destroy_attachments(cache[i].attachment);
 
         // The image and sampler is destroyed by the core
