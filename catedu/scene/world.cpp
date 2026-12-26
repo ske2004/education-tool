@@ -283,10 +283,14 @@ Object *Place::place_object(Object object)
 
     Object *obj = objects.alloc();
     *obj = object;
-    obj->look = (unsigned)(int)object.x * 73856093u ^
-                (unsigned)(int)object.y * 19349663u;
+    obj->look = object_look(object.x, object.y);
 
     return obj;
+}
+
+unsigned object_look(float x, float y)
+{
+    return (unsigned)(int)x * 73856093u ^ (unsigned)(int)y * 19349663u;
 }
 
 static void remove_object_ptr(Place &place, Object *obj)

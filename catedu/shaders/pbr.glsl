@@ -2,6 +2,7 @@
 @vs pbr_vs
 uniform pbr_vs_params {
     mat4 viewproj;
+    vec4 wind; // x has the seconds
 };
 
 in vec3 position;
@@ -35,6 +36,13 @@ void main() {
     frag_local = position * vec3(length(model_x.xyz), length(model_y.xyz),
                                  length(model_z.xyz));
     frag_surface = instance_surface > 0.5 ? instance_surface : vertex_surface;
+    if (frag_surface > 12.5) { // blades of grass
+        float bend = frag_local.y * frag_local.y * 0.28;
+        float phase = wind.x * 1.7 + world.x * 0.7 + world.z * 0.5;
+        world.x += bend * (sin(phase) + 0.4 * sin(phase * 2.7 + world.z));
+        world.z += bend * 0.5 * sin(phase * 0.8 + 1.0);
+        frag_world = world.xyz;
+    }
     gl_Position = viewproj * world;
 }
 
@@ -218,6 +226,10 @@ void main() {
     } else if (surface == 12) { // rock
         albedo *= 0.88 + 0.2 * clouds(l * 3.0) +
                   0.06 * mix(0.5, noise(l * 24.0), visible(l, 0.08));
+    } else if (surface == 13) { // blades of grass
+        // Lit like the ground they stand on, and dark down between them
+        n = normalize(n * 0.35 + vec3(0.0, 1.0, 0.0));
+        albedo *= mix(0.45, 1.05, smoothstep(0.0, 0.5, frag_local.y));
     }
 
     float facing = max(0.0, dot(to_light, n));

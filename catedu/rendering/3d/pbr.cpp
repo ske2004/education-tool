@@ -493,6 +493,7 @@ void Renderer::draw_queue(ModelQueue &queue, const ShadowView &shadow)
 
         pbr_vs_params_t vs_params = {};
         vs_params.viewproj = this->camera.vp;
+        vs_params.wind.x = seconds;
         sg_apply_uniforms(SG_SHADERSTAGE_VS, SLOT_pbr_vs_params,
                           SG_RANGE(vs_params));
 

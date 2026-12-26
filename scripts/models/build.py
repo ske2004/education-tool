@@ -72,6 +72,16 @@ PALETTE = {
     "paving": 0xA39C92FF,
     "paving_dark": 0x8C857CFF,
     "red_cabbage": 0x8A3F7DFF,
+    "linden": 0x4A9A3CFF,
+    "linden_light": 0x6DB548FF,
+    "birch_leaf": 0x86B84AFF,
+    "birch_leaf_light": 0xA6CC5CFF,
+    "birch_bark": 0xE4DFD3FF,
+    "spruce": 0x2A6B4AFF,
+    "spruce_light": 0x3B8258FF,
+    "blade": 0x4F9A36FF,
+    "blade_light": 0x7DBB48FF,
+    "blade_dry": 0xA89F58FF,
 }
 CELLS = 8  # The palette is a grid of CELLS x CELLS colors...
 CELL_PX = 8  # ...each a square this wide, so filtering doesn't mix them.
@@ -84,9 +94,13 @@ TO_BLENDER = Matrix(((1, 0, 0), (0, 0, -1), (0, 1, 0))).to_4x4()
 SURFACES = {
     3: ("water", "ocean"),
     8: ("wood", "wood_dark"),
-    9: ("leaf", "leaf_light", "cabbage", "straw"),
+    9: (
+        "leaf", "leaf_light", "cabbage", "straw", "linden", "linden_light",
+        "birch_leaf", "birch_leaf_light", "spruce", "spruce_light",
+    ),
     10: ("metal", "metal_dark", "brass", "copper"),
     12: ("stone", "stone_light", "terracotta", "soil", "paving", "paving_dark"),
+    13: ("blade", "blade_light", "blade_dry"),
 }
 
 
@@ -183,6 +197,20 @@ class Builder:
         """A low-poly ball. `size` is its radius along each axis."""
         part = bmesh.new()
         bmesh.ops.create_icosphere(part, subdivisions=detail, radius=1)
+        bmesh.ops.scale(part, vec=size, verts=part.verts)
+        self._add(part, color, Matrix.Translation(center))
+
+    def clump(self, center, size, color, seed, bumps=0.16):
+        """A ball of leaves with an uneven outline."""
+        part = bmesh.new()
+        bmesh.ops.create_icosphere(part, subdivisions=3, radius=1)
+        for vert in part.verts:
+            x, y, z = vert.co
+            wave = (
+                math.sin(x * 4.1 + seed * 1.7) + math.sin(y * 4.7 + seed * 2.9)
+                + math.sin(z * 4.3 + seed * 0.7) + math.sin((x + y + z) * 7 + seed)
+            ) / 4  # fmt: skip
+            vert.co *= 1 + bumps * wave
         bmesh.ops.scale(part, vec=size, verts=part.verts)
         self._add(part, color, Matrix.Translation(center))
 
@@ -2279,6 +2307,96 @@ def owl(b):
         b.tube((0, 1.48, side * 0.14), (0, 1.43, side * 0.19), 0.025, "carrot", end_radius=0.005, sides=6)
 
 
+def linden(b):
+    # A wide round crown. Trees stay lower than 4, see object_height.
+    b.tube((0, 0, 0), (0, 0.5, 0), 0.2, "wood_dark", end_radius=0.14, sides=10)
+    b.tube((0, 0.45, 0), (0, 1.7, 0), 0.14, "wood_dark", end_radius=0.09, sides=10)
+    for turn in (0.4, 2.5, 4.6):  # Roots and branches
+        x, z = math.cos(turn), math.sin(turn)
+        b.tube((x * 0.3, 0.06, z * 0.3), (x * 0.06, 0.3, z * 0.06), 0.08, "wood_dark", sides=6)
+        b.tube((0, 1.0, 0), (x * 0.5, 1.7, z * 0.5), 0.06, "wood_dark", sides=6)
+    b.clump((0, 2.35, 0), (0.92, 0.95, 0.92), "linden", 1)
+    for i in range(7):
+        turn = i * 2.4
+        height = (1.75, 2.0, 1.7, 2.35, 2.1, 1.85, 2.5)[i]
+        b.clump(
+            (math.cos(turn) * 0.62, height, math.sin(turn) * 0.62),
+            (0.52, 0.45, 0.52), "linden" if i % 2 else "linden_light", i + 2,
+        )  # fmt: skip
+    b.clump((0.1, 3.05, 0.05), (0.58, 0.5, 0.58), "linden_light", 9)
+    b.clump((-0.3, 2.85, -0.3), (0.45, 0.4, 0.45), "linden_light", 11)
+
+
+def birch(b):
+    # A slim white trunk with dark marks
+    points = [(0, 0, 0), (0, 0.9, 0), (-0.02, 1.8, 0), (0.03, 2.9, 0.02)]
+    for i, (start, end) in enumerate(zip(points, points[1:])):
+        b.tube(start, end, 0.12 - i * 0.03, "birch_bark", end_radius=0.09 - i * 0.03, sides=10)
+    for i in range(9):
+        turn, y = i * 2.4, 0.18 + i * 0.14
+        reach = 0.108 - y * 0.03
+        b.ball(
+            (math.cos(turn) * reach, y, math.sin(turn) * reach),
+            (0.045, 0.02, 0.045), "ink",
+        )  # fmt: skip
+    for i in range(9):
+        turn, y = i * 2.4, 1.6 + i * 0.2
+        reach = (0.32, 0.42, 0.46, 0.44, 0.4, 0.34, 0.27, 0.18, 0.04)[i]
+        size = 0.42 - i * 0.018
+        b.tube((0, y - 0.3, 0), (math.cos(turn) * reach, y, math.sin(turn) * reach), 0.025, "birch_bark", sides=5)
+        b.clump(
+            (math.cos(turn) * reach, y, math.sin(turn) * reach),
+            (size, size * 1.05, size), "birch_leaf_light" if i % 3 == 0 else "birch_leaf", i,
+        )  # fmt: skip
+
+
+def spruce(b):
+    b.tube((0, 0, 0), (0, 0.8, 0), 0.15, "wood_dark", end_radius=0.12, sides=10)
+    # Layers of branches, whose tips hang down
+    layers = 7
+    for i in range(layers):
+        low, reach = 0.42 + i * 0.45, 0.98 - i * 0.125
+        part = bmesh.new()
+        sides = 22
+        outer = [
+            part.verts.new((
+                math.cos(math.tau * k / sides + i) * reach * (1 if k % 2 else 0.78),
+                low + (0 if k % 2 else 0.09),
+                math.sin(math.tau * k / sides + i) * reach * (1 if k % 2 else 0.78),
+            ))
+            for k in range(sides)
+        ]  # fmt: skip
+        top = part.verts.new((0, low + 0.75, 0))
+        under = part.verts.new((0, low + 0.2, 0))
+        for k in range(sides):
+            j = (k + 1) % sides
+            part.faces.new([outer[j], outer[k], top])
+            part.faces.new([outer[k], outer[j], under])
+        bmesh.ops.recalc_face_normals(part, faces=part.faces[:])
+        b._add(part, "spruce_light" if i % 2 else "spruce", Matrix())
+
+
+def tall_grass(b):
+    # Blades that bend outwards. The engine lets them sway.
+    for i in range(46):
+        turn, reach = i * 2.4, 0.46 * math.sqrt((i + 0.5) / 46)
+        x, z = math.cos(turn) * reach, math.sin(turn) * reach
+        height = 0.4 + 0.32 * ((i * 7 % 11) / 10) * (1.2 - reach)
+        lean = 0.1 + 0.12 * ((i * 5 % 7) / 6)
+        dx, dz = math.cos(turn + i % 3 - 1) * lean, math.sin(turn + i % 3 - 1) * lean
+        color = "blade_light" if i % 3 == 0 else "blade"
+        middle = (x + dx * 0.35, height * 0.55, z + dz * 0.35)
+        tip = (x + dx, height, z + dz)
+        b.tube((x, 0.008, z), middle, 0.028, color, end_radius=0.023, sides=3)
+        b.tube(middle, tip, 0.023, color, end_radius=0.002, sides=3)
+    for i in range(5):  # Stalks with seeds
+        turn = i * 2.4 + 1
+        x, z = math.cos(turn) * 0.25, math.sin(turn) * 0.25
+        top = 0.6 + 0.05 * (i % 3)
+        b.tube((x, 0.01, z), (x * 1.3, top, z * 1.3), 0.009, "blade_dry", sides=4)
+        b.ball((x * 1.32, top + 0.05, z * 1.32), (0.02, 0.06, 0.02), "blade_dry")
+
+
 def sky_star(b):
     for i in range(0, 10, 2):
         points = [
@@ -2300,7 +2418,7 @@ BRNO_PROPS = {
         brno_clock, brno_clock_glow, parnas_fountain, market_stall, tram, tram_glow,
         tram_rails, cobbles, brno_dragon, brno_wheel, cauldron, cauldron_glow, cauldron_idle,
         potion_shelf, floating_candles, floating_candles_glow, broomstick, owl,
-        sky_star, sky_star_glow,
+        sky_star, sky_star_glow, linden, birch, spruce, tall_grass,
     )
 }  # fmt: skip
 

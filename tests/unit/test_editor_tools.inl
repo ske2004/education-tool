@@ -11,6 +11,9 @@
 #include "catedu/sys/json_fields.hpp"
 #include "catedu/scene/navigation.hpp"
 #include "catedu/scene/flight.hpp"
+#include "catedu/genobj/tree.hpp"
+#include <algorithm>
+#include <string>
 #include "catedu/genobj/balance.hpp"
 #include "catedu/genobj/chalk.hpp"
 #include "catedu/genobj/molecules.hpp"
@@ -2604,6 +2607,31 @@ TEST(Playtest, LastPotionGoesIntoTheInventory)
     CHECK_FALSE(
         playtest.world.player_inventory.has_item("Color-Changing Potion", 2));
     playtest.destroy();
+}
+
+TEST(Trees, EveryKindGrowsAndNoneIsDark)
+{
+    std::vector<std::string> kinds;
+    for (int x = -30; x <= 30; x++)
+    {
+        for (int y = -30; y <= 30; y++)
+        {
+            GeneratedObject tree = genmesh_generate_tree(
+                object_look((float)x, (float)y));
+            CHECK_EQ(tree.num_components, 1);
+            const GeneratedObjectComponent &part = tree.components[0];
+            CHECK(part.color.r > 200);
+            const char *path = nullptr;
+            int submodel = 0;
+            CHECK(find_model_source(part.model, &path, &submodel));
+            if (std::find(kinds.begin(), kinds.end(), part.model) ==
+                kinds.end())
+            {
+                kinds.push_back(part.model);
+            }
+        }
+    }
+    CHECK_EQ(kinds.size(), 3);
 }
 
 TEST(Flight, NothingSticksOutOfTheHeightsOfBuildings)

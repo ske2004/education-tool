@@ -58,7 +58,8 @@ void EditBasic::render(Renderer &renderer, GenResources &gen_resources,
             obj = genmesh_generate_player();
             break;
         case Object::Type::tree:
-            obj = genmesh_generate_tree();
+            obj = genmesh_generate_tree(object_look(cursor.x, cursor.y));
+            at *= Matrix4::rotate_y(plant_turn(object_look(cursor.x, cursor.y)));
             break;
         case Object::Type::item:
             obj = genmesh_generate_item();

@@ -39,7 +39,7 @@ float object_height(const Object &object, Vector2 at)
     case Object::Type::castle:
         return inside(4.3f) ? object.floors * 2 + 3.0f : 0;
     case Object::Type::tree:
-        return inside(0.8f) ? 4.0f : 0;
+        return inside(1.0f) ? 4.0f : 0;
     case Object::Type::wall:
         return at.x > 0 && at.x < 1 && at.y > 0 && at.y < 1 ? 2.0f : 0;
     case Object::Type::prop:

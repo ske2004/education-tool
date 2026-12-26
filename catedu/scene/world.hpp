@@ -6,6 +6,9 @@
 #include "catedu/scene/plant_growth.hpp"
 #include "script.hpp"
 
+// The `look` of an object that is placed here
+unsigned object_look(float x, float y);
+
 struct Place;
 
 struct Object

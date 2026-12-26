@@ -19,4 +19,6 @@ enum class Surface : uint8_t
     metal,
     glass,
     rock,
+    // Grass that sways in the wind
+    blades,
 };

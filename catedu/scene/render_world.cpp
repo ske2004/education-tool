@@ -101,7 +101,8 @@ void emit_place_object(GenSink sink, const GenResources &resources,
         mesh = genmesh_generate_wall(room.wall_look(object));
         break;
     case Object::Type::tree:
-        mesh = genmesh_generate_tree();
+        mesh = genmesh_generate_tree(object.look);
+        matrix *= Matrix4::rotate_y(plant_turn(object.look));
         break;
     case Object::Type::npc:
         mesh = genmesh_generate_npc(pose, object.id, object.look);
@@ -119,6 +120,7 @@ void emit_place_object(GenSink sink, const GenResources &resources,
         break;
     case Object::Type::high_grass:
         mesh = genmesh_generate_high_grass();
+        matrix *= Matrix4::rotate_y(plant_turn(object.look));
         break;
     case Object::Type::prop:
         break;
