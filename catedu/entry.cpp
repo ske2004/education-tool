@@ -162,6 +162,13 @@ void Entry::frame(void)
         this->umka_module.reload();
     }
 
+    if (!show_debug)
+    {
+        // A pass over the whole screen takes the GPU time even when it's empty.
+        ImGui::EndFrame();
+        return;
+    }
+
     sg_pass_action pass_action = {};
     pass_action.colors[0].load_action = SG_LOADACTION_LOAD;
     sg_pass imgui_pass = {};

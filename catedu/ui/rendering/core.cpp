@@ -273,6 +273,15 @@ void UiRenderingCore::flush_text()
 
 void UiRenderingCore::render_object(UiBrush brush)
 {
+    // Most elements that only do layout have no color. Some cover the whole
+    // screen, where drawing nothing would keep the GPU busy.
+    bool top_visible = brush.color_top.a > 0 && filter.color_top.a > 0;
+    bool bottom_visible = brush.color_bottom.a > 0 && filter.color_bottom.a > 0;
+    if (!top_visible && !bottom_visible)
+    {
+        return;
+    }
+
     flush_text();
 
     if (brush.image == NULL_ID)
