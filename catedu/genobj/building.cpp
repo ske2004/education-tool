@@ -9,7 +9,9 @@
 #define MAX_DETAILED_FLOORS 24
 
 const char *const BUILDING_IDS[] = {"school", "library", "town_hall",
-                                    "workshop", "church", "monastery"};
+                                    "workshop", "church", "monastery",
+                                    "cathedral", "castle_school",
+                                    "old_town_hall", "apothecary"};
 const size_t BUILDING_ID_COUNT =
     sizeof(BUILDING_IDS) / sizeof(BUILDING_IDS[0]);
 
@@ -27,6 +29,14 @@ static const BuildingLook KNOWN_LOOKS[] = {
      Color::hex(0x6B3F22FF), nullptr, true, false},
     {Color::hex(0xEFD59CFF), Color::hex(0xFFF9ECFF), Color::hex(0x9C4A34FF),
      Color::hex(0x5A3A26FF), nullptr, true, false},
+    {Color::hex(0xCFC6B8FF), Color::hex(0xB9B0A3FF), Color::hex(0x41525EFF),
+     Color::hex(0x4A2F1FFF), nullptr, true, false},
+    {Color::hex(0xEADFC8FF), Color::hex(0xD6CFC2FF), Color::hex(0x5B4AA8FF),
+     Color::hex(0x5A3A26FF), nullptr, false, false},
+    {Color::hex(0xF1E3C4FF), Color::hex(0xFFF9ECFF), Color::hex(0xA8482FFF),
+     Color::hex(0x3F5E4AFF), nullptr, true, false},
+    {Color::hex(0xC9B6DCFF), Color::hex(0xFFF9ECFF), Color::hex(0x5C4A78FF),
+     Color::hex(0x3B8052FF), "sign_potion", true, true},
 };
 
 static const Color WALLS[] = {
@@ -143,6 +153,115 @@ static GeneratedObject generate_monastery(int floor_count,
     return object;
 }
 
+// The cathedral on Petrov hill: a nave like that of a church, with two slender
+// towers in front and the door between them
+static GeneratedObject generate_cathedral(int floor_count,
+                                          const BuildingLook &look)
+{
+    GeneratedObject object = {};
+    const Vector3 origin = {0, 0, 0};
+    const Color dark = Color::hex(0x4A4038FF);
+    const float top = FLOOR_HEIGHT * (floor_count < 2 ? 2 : floor_count);
+    const float tower = top + 4.6f;
+
+    object.push_colored_box({{-3.7f, 0, -3.6f}, {3.7f, top, 4}}, look.wall);
+    object.push_colored_box({{-3.78f, 0, -3.68f}, {3.78f, 0.4f, 4.08f}}, STONE);
+    object.push_colored_box({{-1.8f, 0, -4}, {1.8f, top, -3}}, look.wall);
+    object.push_colored_box(
+        {{-1.8f, top - 0.1f, -4.08f}, {1.8f, top + 0.12f, -3}}, look.trim);
+    object.push_model("church_gable", {0, top, 0}, look.wall);
+    object.push_model("church_roof", {0, top, 0}, look.roof);
+    for (float x : {-2.7f, 2.7f})
+    {
+        object.push_colored_box({{x - 1, 0, -4}, {x + 1, tower, -2}},
+                                look.wall);
+        object.push_colored_box({{x - 1.06f, 0, -4.06f}, {x + 1.06f, 0.4f, -2}},
+                                STONE);
+        for (float y : {top * 0.5f, top, top + 2.1f})
+        {
+            object.push_colored_box({{x - 1.07f, y - 0.07f, -4.07f},
+                                     {x + 1.07f, y + 0.07f, -1.93f}},
+                                    look.trim);
+        }
+    }
+    object.push_model("cathedral_belfry", {0, top + 2.35f, 0});
+    object.push_model("cathedral_louvers", {0, top + 2.35f, 0}, dark);
+    object.light_last(LAMPLIGHT);
+    object.push_model("cathedral_spires", {0, tower, 0}, look.roof);
+
+    object.push_model("church_windows", origin);
+    object.push_model("church_glass", origin, Color::hex(0xC4C4C4FF));
+    object.light_last(Color::hex(0xFFFFFFFF));
+    object.push_model("church_door", origin, look.door);
+    object.push_model("church_door_frame", origin);
+    return object;
+}
+
+// Špilberk castle with round towers, where our school of magic is
+static GeneratedObject generate_castle_school(int floor_count,
+                                              const BuildingLook &look)
+{
+    GeneratedObject object = {};
+    const Vector3 origin = {0, 0, 0};
+    const Color glass = Color::hex(0x8CCBF0FF);
+    const Color magic_light = Color::hex(0xB9A4FFFF);
+    const float top = FLOOR_HEIGHT * floor_count;
+    const float towers = top + 1.6f;
+
+    object.push_colored_box({{-3.45f, 0, -3.45f}, {3.45f, top, 3.45f}},
+                            look.wall);
+    object.push_colored_box({{-3.55f, 0, -3.55f}, {3.55f, 0.35f, 3.55f}},
+                            STONE);
+    for (int i = 0; i < floor_count && i < MAX_DETAILED_FLOORS; i++)
+    {
+        object.push_model("castle_towers", {0, FLOOR_HEIGHT * i, 0});
+        object.push_model("castle_glass", {0, FLOOR_HEIGHT * i, 0}, glass);
+        object.light_last(LAMPLIGHT);
+    }
+    object.push_colored_box(
+        {{-3.6f, top - 0.12f, -3.6f}, {3.6f, top + 0.05f, 3.6f}}, look.trim);
+    object.push_model("castle_battlements", {0, top, 0});
+    // The towers go on above the walls.
+    object.push_model("castle_towers", {0, towers - FLOOR_HEIGHT, 0});
+    object.push_model("castle_tower_tops", {0, towers, 0});
+    object.push_model("castle_spires", {0, towers, 0}, look.roof);
+    object.push_model("castle_spire_stars", {0, towers, 0});
+    object.push_model("castle_keep", {0, top, 0});
+    object.push_model("castle_keep_roof", {0, top, 0}, look.roof);
+    object.push_model("castle_keep_glass", {0, top, 0}, glass);
+    object.light_last(magic_light);
+
+    // The gate, with battlements of its own
+    object.push_colored_box({{-1.4f, 0, -4}, {1.4f, 3, -3.4f}}, look.trim);
+    for (float x : {-1.15f, -0.38f, 0.38f, 1.15f})
+    {
+        object.push_colored_box({{x - 0.22f, 3, -4}, {x + 0.22f, 3.4f, -3.6f}},
+                                look.trim);
+    }
+    object.push_model("church_door", origin, look.door);
+    object.push_model("church_door_frame", origin);
+    return object;
+}
+
+// Puts the tower and the portal of Brno's Old Town Hall on a building
+static void add_old_town_hall(GeneratedObject &object, float top,
+                              const BuildingLook &look)
+{
+    const float x = 2.75f, z = -3, reach = 1.25f;
+    const float tower = top + 4.6f;
+    object.push_colored_box(
+        {{x - reach, 0, z - reach}, {x + reach, tower, z + reach}}, look.wall);
+    object.push_colored_box({{x - reach - 0.05f, 0, z - reach - 0.05f},
+                             {x + reach + 0.05f, 0.4f, z + reach + 0.05f}},
+                            STONE);
+    object.push_colored_box({{x - reach - 0.07f, top + 1.7f, z - reach - 0.07f},
+                             {x + reach + 0.07f, top + 1.85f, z + reach + 0.07f}},
+                            look.trim);
+    object.push_model("old_town_clock", {x, tower - 1.35f, z});
+    object.push_model("old_town_tower", {x, tower, z});
+    object.push_model("old_town_portal", {0, 0, 0});
+}
+
 GeneratedObject genmesh_generate_building(int floor_count, const char *id,
                                           unsigned seed)
 {
@@ -159,6 +278,14 @@ GeneratedObject genmesh_generate_building(int floor_count, const char *id,
     if (strcmp(id, "monastery") == 0)
     {
         return generate_monastery(floor_count, look);
+    }
+    if (strcmp(id, "cathedral") == 0)
+    {
+        return generate_cathedral(floor_count, look);
+    }
+    if (strcmp(id, "castle_school") == 0)
+    {
+        return generate_castle_school(floor_count, look);
     }
 
     GeneratedObject object = {};
@@ -232,6 +359,10 @@ GeneratedObject genmesh_generate_building(int floor_count, const char *id,
         object.push_colored_box(
             box_at(roof + Vector3{2.4f, 2.8f, 1.3f}, {0.96f, 0.14f, 0.86f}),
             STONE);
+        if (strcmp(id, "old_town_hall") == 0)
+        {
+            add_old_town_hall(object, top, look);
+        }
         return object;
     }
 

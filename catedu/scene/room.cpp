@@ -65,7 +65,7 @@ void furnish_room(Place *place, int floors, const char *id)
 
     place->place_object({Object::Type::player, 0, 0, (float)middle});
 
-    bool church = strcmp(id, "church") == 0;
+    bool church = strcmp(id, "church") == 0 || strcmp(id, "cathedral") == 0;
     if (church || strcmp(id, "monastery") == 0)
     {
         for (float x : WINDOWS)
@@ -119,8 +119,26 @@ void furnish_room(Place *place, int floors, const char *id)
         return;
     }
 
-    put("table", 2, middle);
-    put("chair", 2, middle - 1);
+    if (strcmp(id, "apothecary") == 0)
+    {
+        put("cauldron", 2, middle);
+        put("potion_shelf", 2, ROOM_WALL_SIDE);
+        put("potion_shelf", right - 1, north);
+    }
+    else
+    {
+        put("table", 2, middle);
+        put("chair", 2, middle - 1);
+    }
+    if (strcmp(id, "castle_school") == 0)
+    {
+        put("floating_candles", 0, middle + 1);
+        put("owl", right, north);
+    }
+    if (strcmp(id, "old_town_hall") == 0)
+    {
+        put("brno_dragon", 0, north);
+    }
     put("rug", 2, middle + 1);
     put("plant", right, ROOM_SOUTH + 2);
     put("plant", left, north);

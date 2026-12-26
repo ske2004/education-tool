@@ -24,7 +24,7 @@ struct BenchmarkSpot
 static const BenchmarkSpot SPOTS[] = {
     {"Crossroads", nullptr, 0, -2},   {"By the library", nullptr, 0, 11},
     {"By the monastery", nullptr, 22, 9}, {"Garden", nullptr, 30, 15},
-    {"In the school", "school", 0, 0}, {"In the church", "church", 0, 0},
+    {"In the school", "castle_school", 0, 0}, {"In the cathedral", "cathedral", 0, 0},
 };
 static const size_t SPOT_COUNT = sizeof(SPOTS) / sizeof(SPOTS[0]);
 

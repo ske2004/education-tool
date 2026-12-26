@@ -118,7 +118,7 @@ void emit_place_object(GenSink sink, const GenResources &resources,
                                          object.look);
         break;
     case Object::Type::player:
-        mesh = genmesh_generate_player(pose);
+        mesh = genmesh_generate_player(pose, object.id);
         matrix *= character_matrix(object.motion);
         break;
     case Object::Type::wall:

@@ -1,4 +1,5 @@
 #include "playtest.hpp"
+#include "catedu/genobj/player.hpp"
 #include "catedu/core/storage/table.hpp"
 #include "catedu/genobj/balance.hpp"
 #include "catedu/genobj/chalk.hpp"
@@ -245,6 +246,8 @@ void Playtest::advance_time(float hours)
     }
 
     this->world.time_of_day += hours;
+    // The next marble falls the next day.
+    if (this->world.time_of_day >= 12) this->marble_caught = false;
     if (this->world.time_of_day >= 24.0f) this->world.time_of_day -= 24.0f;
 }
 
@@ -507,7 +510,9 @@ void Playtest::step(Input &input, GuiTransition &transition)
                     world.player_inventory.add_item("Coin", "Earned from work.", 5);
                 }
             } else if (closest_interactable->type == Object::Type::prop) {
-                if (const char *fact = prop_fact(closest_interactable->id))
+                if (const char *fact = catches_marble(closest_interactable)
+                                           ? "You caught the marble! The clock drops one every day at 11, the hour when the bells of Brno ring noon."
+                                           : prop_fact(closest_interactable->id))
                 {
                     this->interaction_node = {};
                     this->interaction_node.type = ScriptNode::Type::say;
@@ -540,40 +545,21 @@ void Playtest::step(Input &input, GuiTransition &transition)
                 
                 const char *id = closest_interactable->id;
                 if (id[0] != '\0') {
-                    if (strcmp(id, "Mayor") == 0) {
+                    if (const char *line = npc_line(id))
                         snprintf(this->interaction_node.say, sizeof(this->interaction_node.say),
-                                 "Mayor: Welcome to the Greenville Science Fair! Check Town Hall and the Workshop.");
-                    } else if (strcmp(id, "Engineer") == 0) {
-                        snprintf(this->interaction_node.say, sizeof(this->interaction_node.say),
-                                 "Engineer: Gears trade speed for torque! A 2:1 gear ratio doubles your lifting force.");
-                    } else if (strcmp(id, "Botanist") == 0) {
-                        snprintf(this->interaction_node.say, sizeof(this->interaction_node.say),
-                                 "Botanist: Riparian trees filter runoff and keep our river ecosystem healthy!");
-                    } else if (strcmp(id, "Librarian") == 0) {
-                        snprintf(this->interaction_node.say, sizeof(this->interaction_node.say),
-                                 "Librarian: Our town sundial was calibrated in 1892 using solar noon!");
-                    } else if (strcmp(id, "Teacher") == 0) {
-                        snprintf(this->interaction_node.say, sizeof(this->interaction_node.say),
-                                 "Teacher: The globe leans because Earth's axis is tilted. That tilt gives us seasons! Give it a spin, then try the blackboard, the balance and the molecule board.");
-                    } else if (strcmp(id, "Priest") == 0) {
-                        snprintf(this->interaction_node.say, sizeof(this->interaction_node.say),
-                                 "Priest: Do you hear the bells? A big bell vibrates slowly, so it rings low. A small one vibrates fast, so it rings high!");
-                    } else if (strcmp(id, "Abbot") == 0) {
-                        snprintf(this->interaction_node.say, sizeof(this->interaction_node.say),
-                                 "Abbot: Gregor Mendel lived in a monastery in Brno. He grew thousands of pea plants, and found out how parents pass on traits like the color of a flower. Try it with the peas!");
-                    } else if (strcmp(id, "Gardener") == 0) {
-                        snprintf(this->interaction_node.say, sizeof(this->interaction_node.say),
-                                 "Gardener: Which part of a plant do we eat? Of some it's the root, of others the leaves or the fruit. Look at the beds to find out, then plant something yourself in the empty ones!");
-                    } else {
+                                 "%s: %s", id, line);
+                    else
                         snprintf(this->interaction_node.say, sizeof(this->interaction_node.say),
                                  "%s: Hello traveler! Explore the buildings to learn more.", id);
-                    }
+
+                    if (strcmp(id, "Headmistress") == 0)
+                        wear_wizard_hat();
                 } else {
                     // Random NPC dialogues
                     int r = rand() % 3;
                     if (r == 0) strcpy(this->interaction_node.say, "Villager: Hello! Nice weather we're having.");
                     else if (r == 1) strcpy(this->interaction_node.say, "Villager: I love this town. It's so peaceful.");
-                    else strcpy(this->interaction_node.say, "Villager: Have you seen the mayor? He looks busy.");
+                    else strcpy(this->interaction_node.say, "Villager: Have you seen the Mayor? They look busy.");
                 }
                 
                 this->current = &this->interaction_node;
@@ -649,6 +635,60 @@ bool Playtest::can_stand(Vector2i point)
     return blocked.count({point.x, point.y}) == 0;
 }
 
+const char *npc_line(const char *id)
+{
+    static const char *const LINES[][2] = {
+        {"Mayor", "Welcome to the Old Town Hall! See the crooked spire over the door? They say its maker, Anton Pilgram, bent it because the city didn't pay him enough."},
+        {"Engineer", "Gears trade speed for torque! A 2:1 gear ratio doubles your turning force."},
+        {"Botanist", "Trees by a river clean the water that runs into it. Their roots hold on to the soil, so the river stays clear!"},
+        {"Librarian", "Our tram is called the šalina. They say the word comes from the German for electric line: elektrische Linie. Say it fast!"},
+        {"Teacher", "The globe leans because Earth's axis is tilted. That tilt gives us seasons! Give it a spin, then try the blackboard, the balance and the molecule board."},
+        {"Priest", "Do you hear the bells? A big bell vibrates slowly, so it rings low. A small one vibrates fast, so it rings high!"},
+        {"Abbot", "Gregor Mendel lived in an abbey in Brno. He grew thousands of pea plants, and found out how parents pass on traits like the color of a flower. Try it with the peas!"},
+        {"Gardener", "Which part of a plant do we eat? Of some it's the root, of others the leaves or the fruit. Look at the beds to find out, then plant something yourself in the empty ones!"},
+        {"Headmistress", "Good magic starts with a question. Here's your wizard hat! Now find out why Earth has seasons: the globe leans, and so does our planet."},
+        {"Potion Master", "Red cabbage juice is a real color-changing potion! Lemon juice is an acid and turns it pink. Baking soda is a base and turns it blue-green. Try it at home with a grown-up!"},
+        {"Clockmaker", "A pendulum clock ticks by swinging. A longer pendulum swings slower, no matter how heavy it is. Try it with a string and a spoon!"},
+        {"Eliška", "I tried to make my broom float with magnets. Two north poles push each other away! In some countries whole trains float like that."},
+        {"Vojta", "I'm late for magic class! Špilberk was a castle, then a fortress, and then a feared prison. I like it better as a school."},
+    };
+    for (auto &line : LINES)
+    {
+        if (strcmp(line[0], id) == 0)
+        {
+            return line[1];
+        }
+    }
+    return nullptr;
+}
+
+bool Playtest::catches_marble(const Object *clock)
+{
+    bool falling = world.time_of_day >= 11 && world.time_of_day < 12;
+    if (strcmp(clock->id, "brno_clock") != 0 || !falling || marble_caught)
+    {
+        return false;
+    }
+    marble_caught = true;
+    world.player_inventory.add_item("Glass Marble", "Dropped by the clock in Brno.", 1);
+    return true;
+}
+
+void Playtest::wear_wizard_hat()
+{
+    // Every place has a player of its own.
+    for (auto &place : iter(world.places))
+    {
+        for (auto &object : iter(place.objects))
+        {
+            if (object.type == Object::Type::player)
+            {
+                strcpy(object.id, WIZARD_ID);
+            }
+        }
+    }
+}
+
 const char *prop_fact(const char *id)
 {
     static const char *const FACTS[][2] = {
@@ -670,6 +710,42 @@ const char *prop_fact(const char *id)
         {"beehive",
          "Bees turn nectar from flowers into honey. In its whole life, a "
          "worker bee makes only about a twelfth of a teaspoon!"},
+        {"brno_clock",
+         "This clock of black stone is hard to read, even for wizards! Every "
+         "day at 11 it drops a glass marble. Come back between 11 and 12 to "
+         "catch one."},
+        {"parnas_fountain",
+         "The Parnas fountain is from the 1690s. The rocks and the statues are "
+         "a cave of legends, and fishmongers once kept live carp in its "
+         "water."},
+        {"market_stall",
+         "People have sold vegetables on the Cabbage Market for centuries. "
+         "The red cabbages are for the Potion Master: their juice changes "
+         "color!"},
+        {"tram",
+         "Horses pulled the first trams in Brno in 1869. Electric ones came in "
+         "1900. This one floats on magnets, or is it a spell? Look under it "
+         "at night!"},
+        {"brno_dragon",
+         "This is the dragon of Brno! Legend says it scared the whole city. "
+         "Look closely: it has the scales, the teeth and the tail of a "
+         "crocodile."},
+        {"brno_wheel",
+         "In 1636 a wheelwright bet that he could cut down a tree, make this "
+         "wheel and roll it to Brno from Lednice, about 50 km away, in one "
+         "day. He won!"},
+        {"cauldron",
+         "Purple cabbage juice! An acid like lemon turns it pink, and a base "
+         "like baking soda turns it blue-green. Its color tells you what you "
+         "mixed in."},
+        {"broomstick",
+         "It floats! Gravity pulls it down, so something has to push it up "
+         "just as hard. When two forces are balanced, things stay where they "
+         "are."},
+        {"owl",
+         "Owls fly almost without a sound, because soft fringes on their "
+         "feathers break up the rushing air. They can turn their heads by 270 "
+         "degrees!"},
     };
     for (auto &fact : FACTS)
     {
@@ -697,6 +773,15 @@ static const char *prop_hint(const char *id)
         {"flower_bed", "Look at the flowers"},
         {"sunflowers", "Look at the sunflowers"},
         {"beehive", "Watch the bees"},
+        {"brno_clock", "Look at the clock"},
+        {"parnas_fountain", "Look at the fountain"},
+        {"market_stall", "Look at the cabbages"},
+        {"tram", "Look at the tram"},
+        {"brno_dragon", "Look at the dragon"},
+        {"brno_wheel", "Look at the wheel"},
+        {"cauldron", "Look into the cauldron"},
+        {"broomstick", "Look at the broomstick"},
+        {"owl", "Look at the owl"},
     };
     for (auto &hint : HINTS)
     {
@@ -706,6 +791,38 @@ static const char *prop_hint(const char *id)
         }
     }
     return nullptr;
+}
+
+const char *Playtest::location_name()
+{
+    if (!world.current || !world.current->interior)
+    {
+        return "Outdoors";
+    }
+
+    static const char *const NAMES[][2] = {
+        {"cathedral", "Petrov Cathedral"},
+        {"castle_school", "Špilberk School of Magic"},
+        {"old_town_hall", "Old Town Hall"},
+        {"apothecary", "Apothecary"},
+        {"town_hall", "Town Hall"},
+        {"workshop", "Workshop"},
+        {"library", "Library"},
+        {"school", "School"},
+        {"church", "Church"},
+        {"monastery", "Monastery"},
+    };
+    for (auto &object : iter(world.first->objects))
+    {
+        for (auto &name : NAMES)
+        {
+            if (object.place == world.current && strcmp(object.id, name[0]) == 0)
+            {
+                return name[1];
+            }
+        }
+    }
+    return "Interior";
 }
 
 Object *Playtest::find_interactable()
@@ -1689,9 +1806,8 @@ void Playtest::update(UiPass &user, Input &input, EditorCamera &camera,
         snprintf(time_str, sizeof(time_str), "Time: %02d:%02d", hours, minutes);
         label(user, time_str, {1.2f, 1.2f}, UiMakeBrush::make_solid(0xFFFFFFFF));
 
-        const char *loc_str = (this->world.current && this->world.current->interior)
-                                  ? "Location: Interior"
-                                  : "Location: Greenville Outdoors";
+        char loc_str[64];
+        snprintf(loc_str, sizeof(loc_str), "Location: %s", location_name());
         label(user, loc_str, {1.0f, 1.0f}, UiMakeBrush::make_solid(0xAADDFFFF));
 
         label(user, "Controls: WASD/Arrows Move | Space Jump | F Dance | E/Enter Interact",

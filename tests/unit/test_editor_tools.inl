@@ -14,6 +14,7 @@
 #include "catedu/genobj/chalk.hpp"
 #include "catedu/genobj/molecules.hpp"
 #include "catedu/genobj/peas.hpp"
+#include "catedu/genobj/player.hpp"
 #include "catedu/genobj/growth.hpp"
 #include "catedu/genobj/prop.hpp"
 #include "catedu/genobj/render.hpp"
@@ -909,11 +910,10 @@ static int props_in_walls(Place &place)
 
 TEST(Rooms, FurnitureFitsInRoomsOfEverySize)
 {
-    for (int i = 0; i <= 32; i++)
+    for (int i = 0; i < 11 * 11; i++)
     {
-        const char *const ids[] = {"", "church", "monastery"};
-        const char *id = ids[i % 3];
-        int floors = i / 3;
+        const char *id = i % 11 == 0 ? "" : BUILDING_IDS[i % 11 - 1];
+        int floors = i / 11;
         Place place = Place::create();
         place.interior = true;
         build_room(&place, floors);
@@ -943,15 +943,21 @@ static Vector2 player_position(Playtest &playtest);
 
 TEST(Buildings, StyleDecidesTheFurniture)
 {
-    for (const char *id : {"church", "monastery"})
+    const char *const styles[][2] = {{"church", "altar"},
+                                     {"monastery", "pea_plants"},
+                                     {"cathedral", "altar"},
+                                     {"castle_school", "floating_candles"},
+                                     {"old_town_hall", "brno_dragon"},
+                                     {"apothecary", "cauldron"}};
+    for (auto &style : styles)
     {
+        const char *id = style[0];
         Dispatcher disp = make_test_dispatcher();
         Object building = {Object::Type::building, 3, 0, 0};
         strcpy(building.id, id);
         disp.enter_place(disp.world.first->place_object(building));
 
-        const char *expected =
-            strcmp(id, "church") == 0 ? "altar" : "pea_plants";
+        const char *expected = style[1];
         bool found = false;
         for (auto &object : iter(disp.world.current->objects))
         {
@@ -1263,7 +1269,7 @@ TEST(SampleWorld, PopulatesNamedNpcsItemsPropsAndEducationalScript)
     bool found_engineer = false;
     bool found_botanist = false;
     bool found_librarian = false;
-    bool found_teacher = false;
+    bool found_headmistress = false;
     bool found_solar_lens = false;
     bool found_ancient_gear = false;
 
@@ -1328,8 +1334,8 @@ TEST(SampleWorld, PopulatesNamedNpcsItemsPropsAndEducationalScript)
                     found_botanist = true;
                 if (strcmp(obj.id, "Librarian") == 0)
                     found_librarian = true;
-                if (strcmp(obj.id, "Teacher") == 0)
-                    found_teacher = true;
+                if (strcmp(obj.id, "Headmistress") == 0)
+                    found_headmistress = true;
             }
             else if (obj.type == Object::Type::item)
             {
@@ -1363,9 +1369,9 @@ TEST(SampleWorld, PopulatesNamedNpcsItemsPropsAndEducationalScript)
         }
     }
 
-    // 1 outdoor place + 6 building interiors
-    CHECK_EQ(place_count, 7);
-    CHECK_EQ(interior_with_props_count, 6);
+    // 1 outdoor place + 7 building interiors
+    CHECK_EQ(place_count, 8);
+    CHECK_EQ(interior_with_props_count, 7);
     CHECK_EQ(desk_count, 4);
     CHECK_EQ(puzzle_count, 2);
 
@@ -1384,7 +1390,7 @@ TEST(SampleWorld, PopulatesNamedNpcsItemsPropsAndEducationalScript)
     CHECK_TRUE(found_engineer);
     CHECK_TRUE(found_botanist);
     CHECK_TRUE(found_librarian);
-    CHECK_TRUE(found_teacher);
+    CHECK_TRUE(found_headmistress);
 
     CHECK_GE(total_item_count, 2);
     CHECK_EQ(named_item_count, total_item_count);
@@ -1419,7 +1425,7 @@ TEST(SampleWorld, PopulatesNamedNpcsItemsPropsAndEducationalScript)
                 ScriptNode *give = pev->next->yesno.yes->next;
                 REQUIRE_TRUE(give != nullptr);
                 CHECK_EQ((int)give->type, (int)ScriptNode::Type::give_item);
-                CHECK_STREQ(give->say, "Crystal");
+                CHECK_STREQ(give->say, "Quartz Crystal");
                 ScriptNode *tp = give->next;
                 REQUIRE_TRUE(tp != nullptr);
                 CHECK_EQ((int)tp->type, (int)ScriptNode::Type::teleport);
@@ -2574,6 +2580,158 @@ TEST(Playtest, GardenPlantsTeachSomething)
     }
     CHECK_TRUE(prop_fact("beehive"));
     CHECK_FALSE(prop_fact("barrel"));
+}
+
+TEST(Playtest, EverybodyInBrnoHasTheirOwnLine)
+{
+    Dispatcher disp = generate_sample_world();
+    int people = 0;
+    for (auto &place : iter(disp.world.places))
+    {
+        for (auto &object : iter(place.objects))
+        {
+            if (object.type != Object::Type::npc)
+            {
+                continue;
+            }
+            people++;
+            const char *line = npc_line(object.id);
+            REQUIRE_TRUE(line != nullptr);
+            // It fits with the name in front of it.
+            CHECK(strlen(object.id) + strlen(": ") + strlen(line) <
+                  sizeof(ScriptNode::say));
+        }
+    }
+    CHECK(people >= 10);
+    disp.destroy();
+}
+
+// Puts the player next to the first object with this ID, and uses it with E.
+static Playtest use_in_brno(const char *id, float time_of_day)
+{
+    Dispatcher disp = generate_sample_world();
+    World world = disp.world.clone();
+    disp.destroy();
+    world.time_of_day = time_of_day;
+    Object *target = nullptr;
+    for (auto &place : iter(world.places))
+    {
+        for (auto &object : iter(place.objects))
+        {
+            if (!target && strcmp(object.id, id) == 0)
+            {
+                target = &object;
+                world.first = world.current = &place;
+            }
+        }
+    }
+    Playtest playtest = Playtest::create(world);
+    playtest.current = nullptr;
+    PhysicsBody &player = playtest.physics.bodies.get_assert(playtest.player);
+    player.area.pos =
+        Vector2{target->x, target->y + 1.4f} - player.area.siz * 0.5f;
+    return playtest;
+}
+
+static void press_e(Playtest &playtest)
+{
+    playtest.current = nullptr;
+    GuiTransition transition = GuiTransition::create();
+    Input input = {};
+    input.k[SAPP_KEYCODE_E].pressed = true;
+    playtest.simulate(input, transition, 1);
+}
+
+TEST(Playtest, TheClockDropsOneMarbleADay)
+{
+    Playtest playtest = use_in_brno("brno_clock", 10.5f);
+    auto marbles = [&](int amount) {
+        return playtest.world.player_inventory.has_item("Glass Marble", amount);
+    };
+    press_e(playtest);
+    REQUIRE_TRUE(playtest.current != nullptr);
+    CHECK_STREQ(playtest.current->say, prop_fact("brno_clock"));
+    CHECK_FALSE(marbles(1));
+
+    playtest.advance_time(1);
+    press_e(playtest);
+    CHECK(marbles(1));
+    press_e(playtest);
+    CHECK_FALSE(marbles(2));
+
+    playtest.advance_time(1); // 12:30, too late
+    press_e(playtest);
+    CHECK_FALSE(marbles(2));
+    for (int hour = 0; hour < 23; hour++)
+    {
+        playtest.advance_time(1);
+    }
+    press_e(playtest);
+    CHECK(marbles(2));
+    playtest.destroy();
+}
+
+TEST(Playtest, HeadmistressGivesAHatToWearEverywhere)
+{
+    Playtest playtest = use_in_brno("Headmistress", 12);
+    press_e(playtest);
+    REQUIRE_TRUE(playtest.current != nullptr);
+    CHECK(strncmp(playtest.current->say, "Headmistress: ", 14) == 0);
+    int players = 0;
+    for (auto &place : iter(playtest.world.places))
+    {
+        for (auto &object : iter(place.objects))
+        {
+            if (object.type == Object::Type::player)
+            {
+                players++;
+                CHECK_STREQ(object.id, WIZARD_ID);
+            }
+        }
+    }
+    CHECK_EQ(players, 8);
+
+    auto wears_hat = [](const GeneratedObject &person) {
+        for (size_t i = 0; i < person.num_components; i++)
+        {
+            if (strcmp(person.components[i].model, "hat_wizard") == 0)
+            {
+                return true;
+            }
+        }
+        return false;
+    };
+    CHECK(wears_hat(genmesh_generate_player({}, WIZARD_ID)));
+    CHECK_FALSE(wears_hat(genmesh_generate_player()));
+    playtest.destroy();
+}
+
+TEST(Playtest, PlayerCanWalkToEverythingInBrno)
+{
+    Dispatcher disp = generate_sample_world();
+    Playtest playtest = Playtest::create(disp.world.clone());
+    auto reachable = [&](Vector2i to) {
+        return !find_path([&](Vector2i point) { return playtest.can_stand(point); },
+                          {0, -10}, to, 100000)
+                    .empty();
+    };
+    int doors = 0;
+    for (auto &object : iter(playtest.world.first->objects))
+    {
+        if (object.type == Object::Type::building)
+        {
+            doors++;
+            CHECK(reachable({(int)object.x, (int)object.y - 5}));
+        }
+    }
+    CHECK_EQ(doors, 7);
+    // By the clock, the fountain, the stalls and the tram
+    for (Vector2i point : {Vector2i{-7, -9}, {7, -10}, {4, -12}, {7, 5}})
+    {
+        CHECK(reachable(point));
+    }
+    playtest.destroy();
+    disp.destroy();
 }
 
 TEST(Playtest, PlayerCanWalkAroundTheGarden)

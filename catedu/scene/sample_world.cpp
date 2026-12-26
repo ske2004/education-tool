@@ -52,6 +52,41 @@ static void furnish(Place *place, const Furniture (&furniture)[N])
     }
 }
 
+static void put_in_town(Place *outdoor, const Furniture &item)
+{
+    const Furniture items[] = {item};
+    furnish(outdoor, items);
+}
+
+// Freedom Square with its clock, the Cabbage Market, and a tram line
+static void build_squares(Place *outdoor)
+{
+    // The paving claims a tile, so nothing else can stand in the middle of it.
+    for (float x : {-10.0f, -6.0f})
+    {
+        for (float y : {-10.0f, -6.0f})
+        {
+            put_in_town(outdoor, {"cobbles", x + 1, y + 1});
+            put_in_town(outdoor, {"cobbles", x + 15, y + 1});
+        }
+    }
+    furnish(outdoor,
+            {{"brno_clock", -7, -7},    {"bench", -10, -4},
+             {"bench", -4, -4},         {"lantern", -3, -3},
+             {"lantern", -10, -10},     {"broomstick", -8, -11},
+             {"parnas_fountain", 7, -7}, {"market_stall", 4, -11},
+             {"market_stall", 7, -11},  {"market_stall", 10, -11},
+             {"lantern", 3, -3},        {"bench", 10, -7},
+             {"flower_pot", 9, -3}});
+
+    // It stops in front of the apothecary, and goes on past the town hall.
+    for (float x = 5; x <= 29; x += 4)
+    {
+        put_in_town(outdoor, {"tram_rails", x, 7});
+    }
+    furnish(outdoor, {{"tram", 7, 7}, {"street_light", 3, 8}, {"bench", 5, 9}});
+}
+
 // A garden with hedges around it, east of the monastery
 static void plant_garden(Place *outdoor)
 {
@@ -124,24 +159,26 @@ Dispatcher generate_sample_world()
 
     // === Buildings ===
 
-    // Town Hall (east, 5 floors)
+    // Old Town Hall (east), with the dragon and the wheel on its wall
     Object *town_hall = outdoor->place_object(
         {Object::Type::building, 5, 14, 0});
-    generate_interior(town_hall, disp.world, "town_hall");
+    generate_interior(town_hall, disp.world, "old_town_hall");
+    // Lower than its big hall would make it, next to the tower
+    town_hall->floors = 3;
     Place *town_hall_interior = town_hall->place;
     // Mayor NPC near center-north of room
     place_with_id(town_hall_interior, Object::Type::npc, 0, -6, "Mayor");
     // A desk for visitors on one side, and a place to wait on the other
     furnish(town_hall_interior,
             {{"rug", 0, -8},       {"lantern", -2, -10}, {"lantern", 2, -10},
-             {"bookshelf", -5, ROOM_WALL_SIDE}, {"bookshelf", 5, ROOM_WALL_SIDE},
-             {"plant", -5, -9},    {"plant", 7, -10},    {"counter", 5, -7},
+             {"brno_dragon", -4, -10.9f}, {"brno_wheel", 5, -10.9f},
+             {"plant", 7, -10},       {"counter", 5, -7},
              {"counter", 6, -7},   {"counter", 4, -7},   {"chair", 5, -8},
              {"sofa", -4, -6},     {"rug", -4, -5},      {"bench", -4, -2},
              {"bench", -2, -2},    {"bench", 2, -2},     {"bench", 4, -2},
              {"plant", -5, 1},     {"plant", 7, 1}});
 
-    // Warehouse / Engineering Workshop (west, 3 floors)
+    // Workshop of the Clockmaker (west, 3 floors)
     Object *warehouse = outdoor->place_object(
         {Object::Type::building, 3, -14, 0});
     generate_interior(warehouse, disp.world, "workshop");
@@ -151,8 +188,9 @@ Dispatcher generate_sample_world()
              {"crate", 5, -6},       {"crate", 5, -5},      {"crate", 5, -3},
              {"barrel", -3, -3},     {"barrel", -2, -2},    {"table", 2, -4},
              {"chair", 2, -5},       {"trash_can", 5, -8}});
+    place_with_id(warehouse_interior, Object::Type::npc, 0, -8, "Clockmaker");
 
-    // House / Astronomy Library (north, 2 floors)
+    // Library (north, 2 floors)
     Object *house = outdoor->place_object(
         {Object::Type::building, 2, 0, 18});
     generate_interior(house, disp.world, "library");
@@ -165,10 +203,10 @@ Dispatcher generate_sample_world()
              {"table", 2, -4},       {"chair", 2, -5},     {"lantern", 0, -5},
              {"plant", 4, -10},      {"plant", 4, -4}});
 
-    // School (next to the library, 3 floors)
+    // The school of magic in Špilberk castle (west of the cathedral)
     Object *school = outdoor->place_object(
-        {Object::Type::building, 3, 10, 18});
-    generate_interior(school, disp.world, "school");
+        {Object::Type::building, 3, -24, 18});
+    generate_interior(school, disp.world, "castle_school");
     Place *school_interior = school->place;
     // The camera faces the wall with the door, so that's the front of the class
     place_with_id(school_interior, Object::Type::prop, -2, ROOM_WALL_SIDE, "blackboard");
@@ -188,16 +226,33 @@ Dispatcher generate_sample_world()
     place_with_id(school_interior, Object::Type::prop, 5, -2, "plant");
     place_with_id(school_interior, Object::Type::prop, 0, -3, "rug");
     place_with_id(school_interior, Object::Type::prop, -3, -9, "plant");
-    place_with_id(school_interior, Object::Type::npc, 1, -9, "Teacher");
+    place_with_id(school_interior, Object::Type::npc, 1, -9, "Headmistress");
+    furnish(school_interior, {{"floating_candles", 0, -5},
+                              {"floating_candles", -2, -8},
+                              {"floating_candles", 3, -9},
+                              {"owl", 5, -4}});
 
-    // Church (next to the library) and monastery (next to the school)
+    // Apothecary (next to the library, 2 floors)
+    Object *apothecary = outdoor->place_object(
+        {Object::Type::building, 2, 10, 18});
+    generate_interior(apothecary, disp.world, "apothecary");
+    Place *apothecary_interior = apothecary->place;
+    furnish(apothecary_interior,
+            {{"potion_shelf", -2, ROOM_WALL_SIDE}, {"potion_shelf", 2, ROOM_WALL_SIDE},
+             {"potion_shelf", 3, ROOM_WALL_SIDE},  {"cauldron", 2, -6},
+             {"counter", -2, -7},   {"counter", -2, -6}, {"plant", 4, -10},
+             {"barrel", 4, -4},     {"floating_candles", 1, -8}, {"rug", 0, -4}});
+    place_with_id(apothecary_interior, Object::Type::npc, -1, -9, "Potion Master");
+
+    // The cathedral (next to the library) and Mendel's abbey (next to the
+    // apothecary)
     Place *church_interior = nullptr, *monastery_interior = nullptr;
     struct
     {
         const char *id;
         float x;
         Place **interior;
-    } religious[] = {{"church", -10, &church_interior},
+    } religious[] = {{"cathedral", -10, &church_interior},
                      {"monastery", 20, &monastery_interior}};
     for (auto &item : religious)
     {
@@ -215,16 +270,17 @@ Dispatcher generate_sample_world()
     place_with_id(monastery_interior, Object::Type::npc, 3, -4, "Abbot");
 
     plant_garden(outdoor);
+    build_squares(outdoor);
 
     // === Trees and Grass ===
-    outdoor->place_object({Object::Type::tree, 0, 6, 10});
     outdoor->place_object({Object::Type::tree, 0, -6, 10});
-    outdoor->place_object({Object::Type::tree, 0, 10, 6});
     outdoor->place_object({Object::Type::tree, 0, -10, 6});
-    outdoor->place_object({Object::Type::tree, 0, 10, -6});
-    outdoor->place_object({Object::Type::tree, 0, -10, -6});
-    outdoor->place_object({Object::Type::tree, 0, 6, -10});
-    outdoor->place_object({Object::Type::tree, 0, -6, -10});
+    // The park below the castle
+    for (Vector2 tree : {Vector2{-17, 13}, {-17, 20}, {-31, 12}, {-31, 17},
+                         {-30, 22}, {-28, 10}, {-20, 8}})
+    {
+        outdoor->place_object({Object::Type::tree, 0, tree.x, tree.y});
+    }
 
     // High grass patches
     for (int gx = 8; gx <= 12; gx += 2)
@@ -245,7 +301,7 @@ Dispatcher generate_sample_world()
     }
 
     // === River ===
-    // A river crossing the southern road
+    // The Svratka, which crosses the southern road
     for (int x = -14; x <= 14; x += 2)
     {
         if (x != 0 && x != -2 && x != 2)
@@ -264,21 +320,22 @@ Dispatcher generate_sample_world()
     // === NPCs ===
     place_with_id(outdoor, Object::Type::npc, 4, 4, "Engineer");
     place_with_id(outdoor, Object::Type::npc, -4, 4, "Botanist");
-    place_with_id(outdoor, Object::Type::npc, 4, -4, "Librarian");
+    place_with_id(outdoor, Object::Type::npc, 4, -5, "Librarian");
+    place_with_id(outdoor, Object::Type::npc, -4, -8, "Eliška");
+    place_with_id(outdoor, Object::Type::npc, -22, 11, "Vojta");
 
     // === Educational Quest Items ===
     place_with_id(outdoor, Object::Type::item, 9, 8, "Solar Lens");
-    place_with_id(outdoor, Object::Type::item, -8, -8, "Ancient Gear");
+    place_with_id(outdoor, Object::Type::item, -11, -7, "Ancient Gear");
 
-    // === Outdoor Plaza & Street Props ===
-    place_with_id(outdoor, Object::Type::prop, 3, -3, "fountain");
-    place_with_id(outdoor, Object::Type::prop, -3, -3, "bench");
-    place_with_id(outdoor, Object::Type::prop, 3, 3, "bench");
+    // === Street Props ===
     place_with_id(outdoor, Object::Type::prop, -3, 3, "lantern");
-    place_with_id(outdoor, Object::Type::prop, 9, -3, "flower_pot");
+    place_with_id(outdoor, Object::Type::prop, 3, 3, "bench");
     place_with_id(outdoor, Object::Type::prop, -9, -3, "barrel");
     place_with_id(outdoor, Object::Type::prop, 7, 13, "street_light");
     place_with_id(outdoor, Object::Type::prop, 12, 13, "street_light");
+    place_with_id(outdoor, Object::Type::prop, -21, 13, "lantern");
+    place_with_id(outdoor, Object::Type::prop, -27, 13, "lantern");
 
     // === Player ===
     outdoor->place_object({Object::Type::player, 0, 0, -10});
@@ -286,24 +343,24 @@ Dispatcher generate_sample_world()
     // === Scripts ===
     Script *script = disp.world.script;
 
-    // Start event: welcome message introducing Greenville's renewable energy quest
+    // Start event: the clock on the square needs a new crystal
     ScriptNode *start_event = script->create_start_event();
     ScriptNode *welcome = script->append_node(ScriptNode::Type::say, start_event);
     strcpy(welcome->say,
-        "Welcome to Greenville! Our town runs on renewable solar energy, focusing sunlight with a Piezo-Quartz Crystal. Visit the Mayor in Town Hall to learn more!");
+        "Welcome to Brno, where science and magic ride the same tram! The black clock on the square is running late, and our spells with it. Find the Mayor in the Old Town Hall, under the dragon!");
     script->root = start_event;
 
-    // Town Hall enter event: civic & solar concentrator lesson
+    // Town Hall enter event: what clocks need
     ScriptNode *th_event = script->create_place_event(town_hall_interior);
     ScriptNode *th_say = script->append_node(ScriptNode::Type::say, th_event);
     strcpy(th_say->say,
-        "Mayor: Our Piezo-Quartz Crystal is in the west Workshop! Solar concentrators focus sunlight to generate clean electricity. Please retrieve the crystal for our grid!");
+        "Mayor: Our clock needs a new quartz crystal, or every spell in Brno will come too late! The Clockmaker has one in the workshop, west of the square. Could you bring it to me?");
 
-    // Warehouse enter event: yesno with gear & piezoelectric mechanics
+    // Workshop enter event: how quartz keeps the time
     ScriptNode *wh_event = script->create_place_event(warehouse_interior);
     ScriptNode *wh_yesno = script->append_node(ScriptNode::Type::yesno, wh_event);
     strcpy(wh_yesno->yesno.question,
-        "You found the Piezo-Quartz Crystal! Its lattice converts mechanical gear torque and focused solar heat into voltage. Return it to the Mayor at Town Hall?");
+        "You found the quartz crystal! With electricity it vibrates 32,768 times a second, and a clock counts that to know how late it is. Take it to the Mayor?");
 
     // Yes branch: give crystal, teleport to Town Hall, then thank-you message
     ScriptNode *yes_event = script->append_node(ScriptNode::Type::event, wh_yesno);
@@ -311,46 +368,52 @@ Dispatcher generate_sample_world()
     wh_yesno->yesno.yes = yes_event;
 
     ScriptNode *give = script->append_node(ScriptNode::Type::give_item, yes_event);
-    strcpy(give->say, "Crystal");
+    strcpy(give->say, "Quartz Crystal");
 
     ScriptNode *tp = script->append_node(ScriptNode::Type::teleport, yes_event);
     tp->teleport.target = town_hall_interior;
 
     ScriptNode *thanks = script->append_node(ScriptNode::Type::say, yes_event);
     strcpy(thanks->say,
-        "Mayor: Thank you! With the crystal and compound gears multiplying torque, Greenville's renewable microgrid is back at 100% clean power!");
+        "Mayor: Thank you, now it's on time again! Go to the black clock on the square between 11 and 12. That's when it drops a glass marble, and you can catch it!");
 
-    // No branch: gear ratio mechanics observation
+    // No branch: what else quartz does
     ScriptNode *no_event = script->append_node(ScriptNode::Type::event, wh_yesno);
     no_event->event = ScriptNode::EventType::no;
     wh_yesno->yesno.no = no_event;
 
     ScriptNode *no_say = script->append_node(ScriptNode::Type::say, no_event);
     strcpy(no_say->say,
-        "You leave the crystal on the workbench to study how step-up gear ratios trade torque for rotational speed...");
+        "You leave the crystal on the workbench. When you squeeze quartz, it makes a tiny bit of electricity! Scientists call it the piezoelectric effect.");
 
-    // House / Library enter event: solar astronomy lesson
+    // Library enter event: a mathematician from Brno
     ScriptNode *house_event = script->create_place_event(house_interior);
     ScriptNode *house_say = script->append_node(ScriptNode::Type::say, house_event);
     strcpy(house_say->say,
-        "Library Notes: Solar astronomy shows Earth's 23.5-degree axial tilt causes seasons. Tracking the sun's azimuth maximizes solar lens efficiency all year!");
+        "Kurt Gödel was born in Brno in 1906. He proved that no list of rules can ever prove everything that's true about numbers. Even magic can't get around that!");
+
+    // Apothecary enter event: a potion that anyone can make
+    ScriptNode *potion_event = script->create_place_event(apothecary_interior);
+    ScriptNode *potion_say = script->append_node(ScriptNode::Type::say, potion_event);
+    strcpy(potion_say->say,
+        "It smells of cabbage in here! The cauldron is full of a potion that changes its color. Look inside, then ask the Potion Master how it works.");
 
     // School enter event: how to look around the classroom
     ScriptNode *school_event = script->create_place_event(school_interior);
     ScriptNode *school_say = script->append_node(ScriptNode::Type::say, school_event);
     strcpy(school_say->say,
-        "Welcome to Greenville School! Spin the globe, solve the puzzles and find the microscope, then talk to the Teacher to learn why Earth has seasons.");
+        "Welcome to the School of Magic in Špilberk castle! Spin the globe and solve the puzzles, then ask the Headmistress for a hat. Every wizard needs one.");
 
-    // Church and monastery enter events: what to look for inside
+    // Cathedral and abbey enter events: what they are known for
     ScriptNode *church_event = script->create_place_event(church_interior);
     ScriptNode *church_say = script->append_node(ScriptNode::Type::say, church_event);
     strcpy(church_say->say,
-        "The colors in stained glass come from metals: cobalt makes it blue, and tiny bits of gold make it red. Talk to the Priest about the bells!");
+        "Legend says that the Swedes would give up in 1645 if they didn't take Brno by noon. So the cathedral rang its bells an hour early! It still rings noon at 11.");
 
     ScriptNode *monastery_event = script->create_place_event(monastery_interior);
     ScriptNode *monastery_say = script->append_node(ScriptNode::Type::say, monastery_event);
     strcpy(monastery_say->say,
-        "Before the printing press, monks copied books by hand, and a big one could take a year or more. Talk to the Abbot, try the peas, then see the garden!");
+        "This is the abbey where Gregor Mendel lived. He never cast a spell, but his peas told him how parents pass on traits. Talk to the Abbot, try the peas, then see the garden!");
 
     disp.dirty = true;
     return disp;

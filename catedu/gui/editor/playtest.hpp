@@ -83,6 +83,8 @@ struct GardenCloseup
 
 // What the player learns from looking at a prop, or null when that's nothing
 const char *prop_fact(const char *id);
+// What somebody with a known name says, or null
+const char *npc_line(const char *id);
 
 struct Playtest
 {
@@ -103,6 +105,8 @@ struct Playtest
     bool enter_pending = false;
     bool jump_pending = false;
     bool dance_pending = false;
+    // Whether the player already has the marble that the clock dropped today.
+    bool marble_caught = false;
 
     GlobeCloseup closeup = {};
     BoardCloseup board_closeup = {};
@@ -133,6 +137,12 @@ struct Playtest
 
     void find_blocked_points();
     bool can_stand(Vector2i point);
+
+    // The name of the building that the player is in
+    const char *location_name();
+    // Gives the player the marble if this is a clock that drops one right now.
+    bool catches_marble(const Object *clock);
+    void wear_wizard_hat();
 
     // The closest object the player can use with E, or null.
     Object *find_interactable();

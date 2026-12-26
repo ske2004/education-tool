@@ -49,7 +49,7 @@ python build.py run
 
 To see how fast the game runs, build it with `./p build -release` and run
 `./bin/educore --benchmark`. It takes about half a minute, and prints how many
-milliseconds the CPU and the GPU work on a frame at a few spots of the sample town.
+milliseconds the CPU and the GPU work on a frame at a few spots of the sample town, Brno.
 Keep its window visible, because macOS pauses windows that are covered.
 
 ## Pre-built binaries

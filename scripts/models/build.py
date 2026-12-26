@@ -66,6 +66,12 @@ PALETTE = {
     "carrot": 0xF0882EFF,
     "cabbage": 0x9CCB6BFF,
     "straw": 0xDDBB5CFF,
+    "scales": 0x5F7F3AFF,
+    "magic": 0x6748C8FF,
+    "potion": 0x52E0A4FF,
+    "paving": 0xA39C92FF,
+    "paving_dark": 0x8C857CFF,
+    "red_cabbage": 0x8A3F7DFF,
 }
 CELLS = 8  # The palette is a grid of CELLS x CELLS colors...
 CELL_PX = 8  # ...each a square this wide, so filtering doesn't mix them.
@@ -357,7 +363,8 @@ def check(path):
         or path.stem in CHALK_SIGNS
         or path.stem in PUZZLE_PARTS
         or path.stem in BUILDING_PARTS
-        or path.stem in ("painting", "stained_glass"),
+        or path.stem in ("painting", "stained_glass")
+        or path.stem in ("tram", "brno_dragon", "floating_candles", "broomstick"),
         f"doesn't rest on the ground: y starts at {low[1]}",
     )
     print(f"{path.stem}: {len(indices) // 3} triangles, from {low} to {high}")
@@ -1007,6 +1014,17 @@ def hat_top(b):
     b.tube((0, 0.55, 0), (0, 0.65, 0), 0.386, "book_red", end_radius=0.382, sides=20)
 
 
+def hat_wizard(b):
+    b.lathe([(0, 0.5), (0.56, 0.48), (0.57, 0.52), (0.37, 0.56), (0, 0.57)], "magic", sides=20)
+    # The tip is bent to the back.
+    points = [(0.56, 0, 0.37), (0.86, 0, 0.25), (1.12, -0.05, 0.14), (1.3, -0.17, 0.03)]
+    for (y0, z0, r0), (y1, z1, r1) in zip(points, points[1:]):
+        b.tube((0, y0, z0), (0, y1, z1), r0, "magic", end_radius=r1, sides=16)
+    b.tube((0, 0.55, 0), (0, 0.65, 0), 0.385, "brass", end_radius=0.35, sides=20)
+    for x, y, z in ((0, 0.82, 0.27), (-0.2, 0.74, 0.23), (0.17, 0.93, 0.17)):
+        b.ball((x, y, z), (0.045, 0.045, 0.03), "petal_center")
+
+
 def hat_chef(b):
     b.tube((0, 0.48, 0), (0, 0.68, 0), 0.38, "white", sides=20)
     for i in range(6):
@@ -1118,7 +1136,7 @@ BODY_PARTS = {
         person_leg, person_shoe, person_tie, person_apron, person_backpack,
         person_robe,
         glasses, hair_short, hair_long, hair_bun, hair_curly, hat_hard,
-        hat_straw, hat_top, hat_chef, sheep_body, sheep_head, sheep_leg,
+        hat_straw, hat_top, hat_wizard, hat_chef, sheep_body, sheep_head, sheep_leg,
     )
 }  # fmt: skip
 
@@ -1937,7 +1955,441 @@ def stained_glass_pane(b):
     b.tube((0, 1.48, 0.05), (0, 1.48, 0.085), 0.09, "book_red", sides=12)
 
 
+# What stands around in Brno. Rooms are seen from +Z and the streets from -Z,
+# so what's outdoors looks the same from both sides.
+def brno_clock(b):
+    # The black clock on Freedom Square, which drops a marble at 11 o'clock
+    b.lathe([(0, 0), (1.05, 0), (1.05, 0.14), (0.95, 0.16), (0, 0.17)], "paving_dark", sides=28)
+    b.lathe(
+        [(0, 0.16), (0.62, 0.16), (0.66, 0.5), (0.66, 1.9), (0.6, 2.5), (0.5, 2.95)]
+        + [(0.34, 3.35), (0.17, 3.65), (0.1, 3.95), (0, 4.0)],
+        "ink", sides=28,
+    )  # fmt: skip
+    for y, radius in ((1.95, 0.668), (2.5, 0.612), (2.95, 0.512)):
+        b.tube((0, y, 0), (0, y + 0.05, 0), radius, "metal", sides=28)
+    for i in range(4):  # The holes that the marble falls out of
+        turn = math.tau * (i + 0.5) / 4
+        x, z = math.sin(turn), math.cos(turn)
+        b.tube((x * 0.5, 1.0, z * 0.5), (x * 0.68, 1.0, z * 0.68), 0.15, "metal", sides=14)
+        b.tube((x * 0.5, 1.0, z * 0.5), (x * 0.69, 1.0, z * 0.69), 0.1, "metal_dark", sides=14)
+
+
+def brno_clock_glow(b):
+    for i in range(12):
+        turn = math.tau * i / 12
+        size = 0.05 if i % 3 == 0 else 0.03
+        b.ball((math.sin(turn) * 0.63, 2.25, math.cos(turn) * 0.63), (size, size, size), "potion")
+
+
+def parnas_fountain(b):
+    # Rocks in a pool with a statue on top, on the Cabbage Market
+    b.tube((0, 0, 0), (0, 0.42, 0), 1.9, "stone_light", sides=12)
+    b.tube((0, 0.3, 0), (0, 0.43, 0), 1.68, "water", sides=12)
+    for i in range(3):
+        turn = math.tau * (i + 0.25) / 3
+        x, z = math.sin(turn), math.cos(turn)
+        b.ball((x * 0.72, 0.75, z * 0.72), (0.5, 0.72, 0.5), "stone")
+        b.ball((x * 0.5, 1.25, z * 0.5), (0.42, 0.5, 0.42), "stone_light")
+        b.ball((x * 1.05, 0.52, z * 1.05), (0.26, 0.24, 0.26), "stone")
+        # Water that runs down between the rocks
+        turn += math.tau / 6
+        x, z = math.sin(turn), math.cos(turn)
+        b.tube((x * 0.3, 1.35, z * 0.3), (x * 0.95, 0.42, z * 0.95), 0.12, "water", end_radius=0.2, sides=8)
+    b.ball((0, 1.55, 0), (0.45, 0.35, 0.45), "stone")
+    b.tube((0, 1.75, 0), (0, 2.5, 0), 0.24, "stone_light", end_radius=0.13, sides=10)
+    b.ball((0, 2.66, 0), (0.14, 0.17, 0.14), "stone_light", detail=2)
+    b.tube((0.1, 2.35, 0), (0.42, 2.72, 0), 0.05, "stone_light", sides=8)
+    b.ball((0.45, 2.8, 0), (0.1, 0.14, 0.1), "brass")
+
+
+def market_stall(b):
+    for x in (-0.85, 0.85):
+        for z in (-0.42, 0.42):
+            b.box((x, 0.95, z), (0.07, 1.9, 0.07), "wood_dark")
+    b.box((0, 0.42, 0), (1.7, 0.75, 0.8), "wood")
+    b.box((0, 0.8, 0), (1.8, 0.06, 0.9), "wood_dark")
+    for i in range(8):  # A striped roof that slopes down on both sides
+        x = -0.92 + (i + 0.5) * 0.23
+        color = "white" if i % 2 else "red_cabbage"
+        b.prism_flat([(x - 0.115, -0.01), (x + 0.115, -0.01), (x + 0.115, 0.01), (x - 0.115, 0.01)], (2.14, 2.16), color)
+        for side in SIDES:
+            b._extrude(
+                [(0, 2.18), (0, 2.13), (0.62 * side, 1.83), (0.62 * side, 1.88)],
+                (x - 0.115, x + 0.115), color, lambda p, d: (d, p[1], p[0]),
+            )  # fmt: skip
+            b.box((x, 1.79, 0.62 * side), (0.23, 0.14, 0.02), color, bevel=0)
+    for i in range(5):
+        for side in SIDES:
+            color = "red_cabbage" if (i + (side > 0)) % 2 else "cabbage"
+            x = -0.66 + i * 0.33
+            b.ball((x, 0.95, side * 0.2), (0.15, 0.14, 0.15), color)
+            b.ball((x, 0.92, side * 0.2), (0.165, 0.09, 0.165), "purple" if color == "red_cabbage" else "leaf_light")
+
+
+def tram(b):
+    # Hovers a bit over the rails
+    lift = 0.12
+    b.box((0, lift + 0.55, 0), (6, 0.8, 1.5), "fabric_red", bevel=0.08)
+    b.box((0, lift + 1.45, 0), (5.9, 1.1, 1.42), "cream", bevel=0.06)
+    b.box((0, lift + 2.05, 0), (6, 0.2, 1.54), "fabric_red", bevel=0.05)
+    b.box((0, lift + 2.2, 0), (5.2, 0.14, 1.1), "metal")
+    b.box((0, lift + 0.93, 0), (6.04, 0.07, 1.54), "brass", bevel=0)
+    for side in SIDES:
+        for i in range(6):
+            x = -2.4 + i * 0.96
+            if i in (1, 4):  # Doors
+                b.box((x, lift + 1.1, side * 0.74), (0.74, 1.7, 0.05), "metal_dark", bevel=0)
+                for dx in (-0.18, 0.18):
+                    b.box((x + dx, lift + 1.2, side * 0.755), (0.28, 1.3, 0.05), "water", bevel=0)
+            else:
+                b.box((x, lift + 1.45, side * 0.72), (0.78, 0.7, 0.05), "water", bevel=0)
+        b.box((side * 2.95, lift + 1.45, 0), (0.06, 0.72, 1.14), "water", bevel=0)
+        b.box((side * 3.0, lift + 0.6, 0), (0.12, 0.2, 1.2), "metal_dark")
+        b.box((side * 2.97, lift + 1.95, 0), (0.08, 0.24, 0.7), "ink", bevel=0)
+        for x in (-1.9, 1.9):
+            for dx in (-0.35, 0.35):
+                b.tube((x + dx, lift + 0.2, side * 0.42), (x + dx, lift + 0.2, side * 0.56), 0.2, "metal_dark", sides=14)
+    # The pole that takes electricity from the wire
+    b.tube((-0.3, lift + 2.25, 0), (0.35, lift + 2.6, 0), 0.03, "metal_dark", sides=6)
+    b.tube((0.35, lift + 2.6, 0), (-0.2, lift + 2.95, 0), 0.03, "metal_dark", sides=6)
+    b.box((-0.2, lift + 2.97, 0), (0.08, 0.04, 1), "metal_dark", bevel=0)
+
+
+def tram_glow(b):
+    lift = 0.12
+    for side in SIDES:
+        for i in (0, 2, 3, 5):
+            b.box((-2.4 + i * 0.96, lift + 1.72, side * 0.735), (0.7, 0.08, 0.05), "lamp", bevel=0)
+        for z in (-0.45, 0.45):
+            b.ball((side * 3.0, lift + 0.78, z), (0.06, 0.09, 0.09), "lamp", detail=2)
+        for i in range(5):  # Whatever keeps it in the air
+            b.ball((-2.4 + i * 1.2, 0.12, side * 0.5), (0.14, 0.05, 0.1), "potion")
+
+
+def tram_rails(b):
+    for i in range(6):
+        b.box((-1.67 + i * 0.667, 0.02, 0), (0.24, 0.04, 1.5), "wood_dark", bevel=0)
+    for z in (-0.49, 0.49):
+        b.box((0, 0.07, z), (4, 0.07, 0.08), "metal", bevel=0)
+
+
+def cobbles(b):
+    # Paving that's 4 wide
+    b.box((0, 0.015, 0), (4, 0.03, 4), "paving_dark", bevel=0)
+    for row in range(8):
+        for i in range(8):
+            x, z = -1.75 + i * 0.5, -1.75 + row * 0.5
+            shade = "paving" if (i * 5 + row * 3) % 7 else "stone_light"
+            b.box((x, 0.02, z), (0.44, 0.04, 0.44), shade, bevel=0)
+
+
+def brno_dragon(b):
+    # The stuffed crocodile in the Old Town Hall, on chains from a beam
+    b.box((0, 1.9, 0.35), (3, 0.14, 0.16), "wood_dark")
+    for x in (-1.4, 1.4):
+        b.box((x, 1.9, 0.18), (0.12, 0.12, 0.36), "wood_dark")
+    for x in (-0.6, 0.55):
+        for i in range(7):
+            b.ball((x, 1.81 - i * 0.075, 0.35), (0.022, 0.045, 0.022), "metal")
+    y, z = 1.18, 0.35
+    b.ball((0, y, z), (0.8, 0.2, 0.25), "scales", detail=2)
+    b.ball((0, y - 0.05, z), (0.74, 0.17, 0.22), "straw", detail=2)
+    b.tube((-0.55, y, z), (-1.35, y + 0.08, z), 0.17, "scales", end_radius=0.03, sides=10)
+    b.ball((0.85, y + 0.03, z), (0.25, 0.14, 0.18), "scales", detail=2)
+    b.box((1.15, y + 0.06, z), (0.52, 0.07, 0.2), "scales", bevel=0.02)
+    b.box((1.13, y - 0.09, z), (0.48, 0.05, 0.18), "scales", bevel=0.02)
+    for i in range(5):
+        for side in SIDES:
+            b.tube((0.97 + i * 0.09, y + 0.03, z + side * 0.085), (0.97 + i * 0.09, y - 0.04, z + side * 0.085),
+                   0.022, "white", end_radius=0.003, sides=6)  # fmt: skip
+    for side in SIDES:
+        b.ball((0.9, y + 0.17, z + side * 0.1), (0.05, 0.05, 0.05), "petal_center", detail=2)
+        b.ball((0.915, y + 0.18, z + side * 0.135), (0.022, 0.035, 0.022), "ink")
+        for x in (-0.4, 0.45):
+            b.tube((x, y - 0.05, z + side * 0.18), (x - 0.12, y - 0.24, z + side * 0.27), 0.065, "scales", sides=8)
+            b.ball((x - 0.1, y - 0.26, z + side * 0.29), (0.1, 0.035, 0.06), "scales")
+    for i in range(12):
+        x = -1.2 + i * 0.16
+        top = y + (0.19 if x > -0.5 else 0.13)
+        b.tube((x, top - 0.05, z), (x - 0.03, top + 0.07, z), 0.05, "leaf", end_radius=0.005, sides=4)
+
+
+def brno_wheel(b):
+    # The wheel in the Old Town Hall, which leans on the wall
+    middle, radius = 0.85, 0.72
+    for i in range(20):
+        a, c = math.tau * i / 20, math.tau * (i + 1) / 20
+        b.tube((radius * math.cos(a), middle + radius * math.sin(a), 0.2),
+               (radius * math.cos(c), middle + radius * math.sin(c), 0.2), 0.085, "wood", sides=8)  # fmt: skip
+    for i in range(10):
+        a = math.tau * i / 10
+        b.tube((0, middle, 0.2), (radius * math.cos(a), middle + radius * math.sin(a), 0.2), 0.035, "wood_dark", sides=8)
+    b.tube((0, middle, 0.02), (0, middle, 0.4), 0.15, "wood_dark", sides=14)
+    b.tube((0, middle, 0.36), (0, middle, 0.44), 0.07, "metal", sides=10)
+    for x in (-0.4, 0.4):
+        b.box((x, 0.07, 0.2), (0.16, 0.14, 0.36), "wood_dark")
+
+
+def cauldron(b):
+    for i in range(3):
+        turn = math.tau * i / 3
+        b.tube((math.sin(turn) * 0.3, 0.3, math.cos(turn) * 0.3), (math.sin(turn) * 0.42, 0.02, math.cos(turn) * 0.42),
+               0.05, "metal_dark", sides=8)  # fmt: skip
+        b.tube((math.sin(turn + 1) * 0.28, 0.05, math.cos(turn + 1) * 0.28),
+               (math.sin(turn + 4) * 0.28, 0.07, math.cos(turn + 4) * 0.28), 0.05, "wood", sides=8)  # fmt: skip
+    b.tube((0, 0, 0), (0, 0.02, 0), 0.46, "stone", sides=16)
+    b.lathe(
+        [(0, 0.16), (0.26, 0.19), (0.45, 0.38), (0.48, 0.55), (0.4, 0.74), (0.46, 0.8), (0.46, 0.84), (0.39, 0.85), (0, 0.8)],
+        "ink", sides=20,
+    )  # fmt: skip
+    b.tube((0, 0.78, 0), (0, 0.84, 0), 0.38, "red_cabbage", sides=20)
+    b.tube((0.1, 0.8, 0.05), (0.4, 1.35, -0.12), 0.025, "wood", sides=8)
+
+
+def cauldron_glow(b):
+    for x, z, size in ((-0.15, 0.1, 0.08), (0.1, -0.17, 0.06), (-0.05, -0.12, 0.05), (0.2, 0.14, 0.07), (-0.24, -0.08, 0.04)):
+        b.ball((x, 0.85, z), (size, size * 0.8, size), "purple", detail=2)
+    for i in range(3):
+        turn = math.tau * (i + 0.5) / 3
+        b.tube((math.sin(turn) * 0.1, 0.08, math.cos(turn) * 0.1), (math.sin(turn) * 0.12, 0.26, math.cos(turn) * 0.12),
+               0.08, "carrot", end_radius=0.01, sides=6)  # fmt: skip
+
+
+POTION_COLORS = ("petal", "potion", "purple", "book_yellow", "book_blue", "carrot")
+
+
+def potion_shelf(b):
+    b.box((0, 0.9, -0.15), (0.96, 1.8, 0.05), "wood_dark", bevel=0)
+    for x in (-0.46, 0.46):
+        b.box((x, 0.9, 0), (0.06, 1.8, 0.34), "wood")
+    for y in (0.05, 0.48, 0.92, 1.36, 1.78):
+        b.box((0, y, 0), (0.94, 0.05, 0.34), "wood")
+    for row in range(4):
+        for i in range(4):
+            x, y = -0.32 + i * 0.213, (0.075, 0.505, 0.945, 1.385)[row]
+            color = POTION_COLORS[(row * 5 + i * 2 + row // 2) % 6]
+            if (row + i) % 3:
+                b.ball((x, y + 0.09, 0.02), (0.08, 0.085, 0.08), color, detail=2)
+                b.tube((x, y + 0.15, 0.02), (x, y + 0.24, 0.02), 0.027, color, sides=8)
+                b.tube((x, y + 0.23, 0.02), (x, y + 0.28, 0.02), 0.032, "wood", sides=8)
+            else:
+                b.tube((x, y, 0.02), (x, y + 0.2, 0.02), 0.06, color, sides=10)
+                b.tube((x, y + 0.2, 0.02), (x, y + 0.26, 0.02), 0.045, "wood", sides=8)
+
+
+FLOATING_CANDLES = ((-0.75, 2.0, 0.1), (-0.35, 2.35, -0.15), (0.05, 2.05, 0.2), (0.4, 2.45, 0), (0.8, 2.15, -0.1))
+
+
+def floating_candles(b):
+    for x, y, z in FLOATING_CANDLES:
+        candle(b, x, y, z, 0.26)
+
+
+def floating_candles_glow(b):
+    for x, y, z in FLOATING_CANDLES:
+        flame(b, x, y + 0.26, z)
+
+
+def broomstick(b):
+    # Hovers and waits for somebody to fly it
+    b.tube((-0.45, 0.72, 0), (0.95, 0.86, 0), 0.03, "wood", sides=8)
+    b.tube((-0.42, 0.723, 0), (-0.55, 0.71, 0), 0.055, "fabric_red", sides=10)
+    b.tube((-0.52, 0.713, 0), (-0.78, 0.69, 0), 0.06, "straw", end_radius=0.17, sides=10)
+    b.tube((-0.78, 0.69, 0), (-1.1, 0.66, 0), 0.17, "straw", end_radius=0.05, sides=10)
+
+
+def owl(b):
+    b.tube((0, 0, 0), (0, 0.05, 0), 0.22, "wood_dark", sides=14)
+    b.tube((0, 0.04, 0), (0, 1.0, 0), 0.035, "wood", sides=8)
+    b.tube((-0.28, 1.0, 0), (0.28, 1.0, 0), 0.035, "wood", sides=8)
+    b.ball((0, 1.24, 0), (0.17, 0.23, 0.16), "wool", detail=2)
+    b.ball((0, 1.5, 0), (0.17, 0.15, 0.15), "wool", detail=2)
+    for side in SIDES:
+        b.ball((side * 0.16, 1.22, 0), (0.05, 0.2, 0.12), "stone_light", detail=2)
+        b.tube((side * 0.1, 1.6, 0), (side * 0.15, 1.72, 0), 0.05, "stone_light", end_radius=0.005, sides=6)
+        for x in (-0.07, 0.07):  # A face on both sides, see SIDES
+            b.ball((x, 1.52, side * 0.13), (0.062, 0.062, 0.03), "petal_center", detail=2)
+            b.ball((x, 1.52, side * 0.155), (0.03, 0.03, 0.02), "ink", detail=2)
+        b.tube((0, 1.48, side * 0.14), (0, 1.43, side * 0.19), 0.025, "carrot", end_radius=0.005, sides=6)
+
+
+BRNO_PROPS = {
+    part.__name__: part
+    for part in (
+        brno_clock, brno_clock_glow, parnas_fountain, market_stall, tram, tram_glow,
+        tram_rails, cobbles, brno_dragon, brno_wheel, cauldron, cauldron_glow,
+        potion_shelf, floating_candles, floating_candles_glow, broomstick, owl,
+    )
+}  # fmt: skip
+
+
+# Landmarks of Brno, with some magic
+CATHEDRAL_TOWERS = (-2.7, 2.7)
+
+
+def cathedral_spires(b):
+    # Two slender spires with small ones around them, on towers that are 2 wide
+    for x in CATHEDRAL_TOWERS:
+        b.box((x, 0.08, -3), (2.2, 0.16, 2.2), "stone_light")
+        b.tube((x, 0.1, -3), (x, 5.4, -3), 0.92, "tint", end_radius=0.03, sides=8)
+        for dx in SIDES:
+            for dz in SIDES:
+                at = (x + dx * 0.9, -3 + dz * 0.9)
+                b.tube((at[0], 0.1, at[1]), (at[0], 0.7, at[1]), 0.16, "stone_light", sides=6)
+                b.tube((at[0], 0.7, at[1]), (at[0], 1.7, at[1]), 0.17, "tint", end_radius=0.02, sides=6)
+        b.ball((x, 5.45, -3), (0.09, 0.09, 0.09), "brass")
+
+
+def cathedral_openings(b, inset, color):
+    """The tall openings at the top of the towers, where the sound comes out."""
+    for x in CATHEDRAL_TOWERS:
+        for dx in (-0.4, 0.4):
+            outline = [(-0.24, 0), (0.24, 0), (0.24, 1.5), (0, 1.95), (-0.24, 1.5)]
+            outline = [(px * (1 - inset), py + inset * (0.2 - 0.25 * py / 1.95)) for px, py in outline]
+            out = 1.04 + inset * 0.1
+            b.prism_front([(x + dx + px, py) for px, py in outline], (-3 - out, -3 + out), color)
+            b._extrude(outline, (x - out, x + out), color, lambda p, d, dx=dx: (d, p[1], -3 + dx + p[0]))
+
+
+def cathedral_belfry(b):
+    cathedral_openings(b, 0, "stone_light")
+
+
+def cathedral_louvers(b):
+    cathedral_openings(b, 0.25, "tint")
+
+
+CASTLE_CORNERS = [(x, z) for x in (-3.1, 3.1) for z in (-3.1, 3.1)]
+
+
+def castle_towers(b):
+    # A floor of the round towers on the corners
+    for x, z in CASTLE_CORNERS:
+        b.tube((x, 0, z), (x, 2, z), 1.05, "cream", sides=16)
+        b.tube((x, 0, z), (x, 0.14, z), 1.12, "stone_light", sides=16)
+
+
+def castle_glass(b):
+    # A floor of windows, on the towers and between them
+    for x, z in CASTLE_CORNERS:
+        dx, dz = math.copysign(1, x), math.copysign(1, z)
+        b.box((x, 1.05, z + dz * 1.03), (0.26, 0.8, 0.08), "tint", bevel=0)
+        b.box((x + dx * 1.03, 1.05, z), (0.08, 0.8, 0.26), "tint", bevel=0)
+    for side in ("back", "left", "right"):
+        for x in (-1.2, 0, 1.2):
+            arch(b, side, x, 0.5, (0.5, 1.0), (3.4, 3.56), "tint")
+
+
+def castle_battlements(b):
+    for turn in range(4):
+        for i in range(5):
+            along, out = -1.84 + i * 0.92, 3.42
+            x, z = [(along, -out), (along, out), (-out, along), (out, along)][turn]
+            size = (0.5, 0.6, 0.3) if turn < 2 else (0.3, 0.6, 0.5)
+            b.box((x, 0.3, z), size, "cream", bevel=0)
+
+
+def castle_tower_tops(b):
+    for x, z in CASTLE_CORNERS:
+        b.tube((x, 0, z), (x, 0.3, z), 1.1, "stone_light", end_radius=1.3, sides=16)
+
+
+def castle_spires(b):
+    for x, z in CASTLE_CORNERS:
+        b.tube((x, 0.28, z), (x, 0.7, z), 1.45, "tint", end_radius=1.05, sides=16)
+        b.tube((x, 0.7, z), (x, 3.1, z), 1.05, "tint", end_radius=0.03, sides=16)
+
+
+def castle_spire_stars(b):
+    for x, z in CASTLE_CORNERS:
+        b.ball((x, 3.15, z), (0.14, 0.14, 0.14), "brass")
+
+
+def castle_keep(b):
+    # The tall tower in the middle, under its roof
+    b.tube((0, 0, 0.6), (0, 4.6, 0.6), 1.35, "cream", sides=20)
+    b.tube((0, 4.5, 0.6), (0, 4.9, 0.6), 1.4, "stone_light", end_radius=1.75, sides=20)
+    b.tube((0, 4.9, 0.6), (0, 5.4, 0.6), 1.7, "cream", sides=20)
+    # A turret that couldn't stay up without magic
+    b.tube((1.55, 2.2, 0.1), (1.55, 2.9, 0.1), 0.05, "stone_light", end_radius=0.62, sides=12)
+    b.tube((1.55, 2.9, 0.1), (1.55, 4.3, 0.1), 0.58, "cream", sides=12)
+
+
+def castle_keep_roof(b):
+    b.tube((0, 5.4, 0.6), (0, 5.9, 0.6), 2.0, "tint", end_radius=1.4, sides=20)
+    b.tube((0, 5.9, 0.6), (0.15, 8.4, 0.6), 1.4, "tint", end_radius=0.35, sides=20)
+    b.tube((0.15, 8.4, 0.6), (0.5, 9.5, 0.6), 0.35, "tint", end_radius=0.03, sides=20)
+    b.tube((1.55, 4.3, 0.1), (1.55, 5.9, 0.1), 0.78, "tint", end_radius=0.03, sides=12)
+
+
+def castle_keep_glass(b):
+    for i in range(6):
+        turn = math.tau * (i + 0.5) / 6
+        for y in (1.2, 3.4):
+            x, z = math.sin(turn) * 1.35, 0.6 + math.cos(turn) * 1.35
+            b.ball((x, y, z), (0.2, 0.42, 0.2), "tint", detail=2)
+    b.ball((1.6, 3.6, -0.45), (0.17, 0.32, 0.1), "tint", detail=2)
+
+
+def old_town_tower(b):
+    # A gallery with an onion dome and a lantern, on a tower that's 2.4 wide
+    b.box((0, 0.1, 0), (3, 0.2, 3), "stone_light")
+    for i in range(8):
+        turn = math.tau * (i + 0.5) / 8
+        b.box((math.sin(turn) * 1.36, 0.45, math.cos(turn) * 1.36), (0.1, 0.5, 0.1), "stone_light", bevel=0)
+    for side in SIDES:
+        b.box((0, 0.72, side * 1.4), (2.9, 0.1, 0.12), "stone_light", bevel=0)
+        b.box((side * 1.4, 0.72, 0), (0.12, 0.1, 2.9), "stone_light", bevel=0)
+    b.tube((0, 0.2, 0), (0, 1.7, 0), 1.0, "cream", sides=8)
+    b.lathe(
+        [(0, 1.68), (1.15, 1.7), (1.3, 1.95), (1.2, 2.3), (0.75, 2.75), (0.4, 3.0), (0, 3.02)],
+        "copper", sides=16,
+    )  # fmt: skip
+    for i in range(6):
+        turn = math.tau * i / 6
+        b.tube((math.sin(turn) * 0.3, 2.95, math.cos(turn) * 0.3),
+               (math.sin(turn) * 0.3, 3.6, math.cos(turn) * 0.3), 0.05, "cream", sides=6)  # fmt: skip
+    b.lathe([(0, 3.58), (0.48, 3.6), (0.42, 3.85), (0.16, 4.2), (0.04, 5.0), (0, 5.02)], "copper", sides=16)
+    b.ball((0, 5.05, 0), (0.1, 0.1, 0.1), "brass")
+
+
+def old_town_clock(b):
+    for side in SIDES:
+        b.tube((0, 0, 0), (0, 0, side * 1.28), 0.75, "cream", sides=28)
+        for i in range(12):
+            turn = math.tau * i / 12
+            at = (math.cos(turn) * 0.6, math.sin(turn) * 0.6)
+            b.box((*at, side * 1.29), (0.07, 0.07, 0.03), "ink", bevel=0)
+        # It shows 11 o'clock, when the bells ring noon in Brno.
+        b.tube((0, 0, side * 1.3), (0, 0.52, side * 1.3), 0.03, "ink", sides=6)
+        b.tube((0, 0, side * 1.31), (side * 0.18, 0.31, side * 1.31), 0.04, "ink", sides=6)
+
+
+def old_town_portal(b):
+    # Five pinnacles over the door. The middle one is crooked: they say that
+    # its maker, Anton Pilgram, wasn't paid enough.
+    for x, top in ((-1.15, 3.1), (-0.62, 3.5), (0.62, 3.5), (1.15, 3.1)):
+        b.box((x, top / 2, -4.12), (0.2, top, 0.26), "stone_light")
+        b.tube((x, top, -4.12), (x, top + 0.75, -4.12), 0.17, "stone_light", end_radius=0.02, sides=6)
+        b.ball((x, top + 0.76, -4.12), (0.07, 0.07, 0.07), "stone")
+    b.box((0, 2.42, -4.12), (2.4, 0.16, 0.3), "stone_light")
+    points = [(0, 2.45), (0.02, 2.95), (0.2, 3.3), (0.1, 3.65), (-0.16, 3.95), (-0.1, 4.35), (0.12, 4.7)]
+    for i, (start, end) in enumerate(zip(points, points[1:])):
+        b.tube((*start, -4.14), (*end, -4.14), 0.19 - i * 0.028, "stone_light",
+               end_radius=0.17 - i * 0.028, sides=8)  # fmt: skip
+        b.ball((*end, -4.14), (0.21 - i * 0.03,) * 3, "stone_light")
+
+
+def emblem_potion(b):
+    b.ball((0, -0.08, -4.15), (0.24, 0.24, 0.06), "potion", detail=2)
+    b.box((0, 0.2, -4.17), (0.13, 0.22, 0.05), "potion", bevel=0)
+    b.box((0, 0.33, -4.17), (0.17, 0.08, 0.06), "wood", bevel=0)
+    for x, y in ((-0.08, -0.06), (0.07, -0.14), (0.04, 0.03)):
+        b.ball((x, y, -4.21), (0.04, 0.04, 0.02), "white")
+
+
 BUILDING_PARTS = {
+    "sign_potion": sign(emblem_potion),
     "floor_windows": window_frames(False),
     "floor_glass": window_glass(False),
     "ground_windows": window_frames(True),
@@ -1956,6 +2408,10 @@ BUILDING_PARTS = {
             church_roof, church_gable, church_belfry, church_spire,
             church_cross, monastery_arcade, monastery_windows, monastery_glass,
             monastery_roof, monastery_turret,
+            cathedral_spires, cathedral_belfry, cathedral_louvers,
+            castle_towers, castle_glass, castle_battlements, castle_tower_tops,
+            castle_spires, castle_spire_stars, castle_keep, castle_keep_roof, castle_keep_glass,
+            old_town_tower, old_town_clock, old_town_portal,
         )
     },
 }  # fmt: skip
@@ -2012,6 +2468,7 @@ MODELS = {
     "beehive": beehive,
     "scarecrow": scarecrow,
     "stained_glass_glow": stained_glass_pane,
+    **BRNO_PROPS,
     **BUILDING_PARTS,
     **PUZZLE_PARTS,
     **BODY_PARTS,
