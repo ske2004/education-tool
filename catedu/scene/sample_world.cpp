@@ -1,51 +1,26 @@
 #include "sample_world.hpp"
+#include "room.hpp"
+#include <cassert>
 #include <cstring>
 
-static void generate_interior(Object *object, World &world)
+static void generate_interior(Object *object, World &world, const char *id)
 {
+    strcpy(object->id, id);
     object->place = world.places.alloc();
     *object->place = Place::create();
     object->place->interior = true;
+    build_room(object->place, object->floors);
 
-    Place *place = object->place;
-
-    int dim = 6 + 2 * object->floors;
-    if (dim > 20)
-        dim = 20;
-
-    int left_x = -(dim / 2 - 1);
-    int right_x = dim / 2;
-    int south_y = -12;
-    int north_y = south_y + dim - 1;
-
-    // South wall (solid, exit trigger is at y=-11)
-    for (int x = left_x; x <= right_x; x++)
-    {
-        place->place_object({Object::Type::wall, 0, (float)x, (float)south_y});
-    }
-
-    // North wall
-    for (int x = left_x; x <= right_x; x++)
-    {
-        place->place_object({Object::Type::wall, 0, (float)x, (float)north_y});
-    }
-
-    // West wall (excluding corners)
-    for (int y = south_y + 1; y <= north_y - 1; y++)
-    {
-        place->place_object({Object::Type::wall, 0, (float)left_x, (float)y});
-    }
-
-    // East wall (excluding corners)
-    for (int y = south_y + 1; y <= north_y - 1; y++)
-    {
-        place->place_object({Object::Type::wall, 0, (float)right_x, (float)y});
-    }
-
-    // Player spawn at center
-    int spawn_y = (south_y + north_y) / 2;
-    place->place_object({Object::Type::player, 0, 0, (float)spawn_y});
+    // Everybody starts in the middle of the room.
+    object->place->place_object({Object::Type::player, 0, 0,
+                                 (float)room_middle(object->floors)});
 }
+
+struct Furniture
+{
+    const char *id;
+    float x, y;
+};
 
 static Object *place_with_id(Place *place, Object::Type type, float x, float y,
                              const char *id)
@@ -63,6 +38,18 @@ static Object *place_with_id(Place *place, Object::Type type, float x, float y,
         placed->id[sizeof(placed->id) - 1] = '\0';
     }
     return placed;
+}
+
+template <size_t N>
+static void furnish(Place *place, const Furniture (&furniture)[N])
+{
+    for (const Furniture &item : furniture)
+    {
+        Object *placed =
+            place_with_id(place, Object::Type::prop, item.x, item.y, item.id);
+        assert(placed && "Something is in the way");
+        (void)placed;
+    }
 }
 
 Dispatcher generate_sample_world()
@@ -90,59 +77,55 @@ Dispatcher generate_sample_world()
     // Town Hall (east, 5 floors)
     Object *town_hall = outdoor->place_object(
         {Object::Type::building, 5, 14, 0});
-    generate_interior(town_hall, disp.world);
+    generate_interior(town_hall, disp.world, "town_hall");
     Place *town_hall_interior = town_hall->place;
     // Mayor NPC near center-north of room
     place_with_id(town_hall_interior, Object::Type::npc, 0, -6, "Mayor");
-    // Town Hall civic furnishings
-    place_with_id(town_hall_interior, Object::Type::prop, 0, -2, "counter");
-    place_with_id(town_hall_interior, Object::Type::prop, -3, -4, "bench");
-    place_with_id(town_hall_interior, Object::Type::prop, 3, -4, "bench");
-    place_with_id(town_hall_interior, Object::Type::prop, -5, 1, "bookshelf");
-    place_with_id(town_hall_interior, Object::Type::prop, 5, 1, "bookshelf");
-    place_with_id(town_hall_interior, Object::Type::prop, -5, -9, "lantern");
-    place_with_id(town_hall_interior, Object::Type::prop, 5, -9, "lantern");
+    // A desk for visitors on one side, and a place to wait on the other
+    furnish(town_hall_interior,
+            {{"rug", 0, -8},       {"lantern", -2, -10}, {"lantern", 2, -10},
+             {"bookshelf", -5, ROOM_WALL_SIDE}, {"bookshelf", 5, ROOM_WALL_SIDE},
+             {"plant", -5, -9},    {"plant", 7, -10},    {"counter", 5, -7},
+             {"counter", 6, -7},   {"counter", 4, -7},   {"chair", 5, -8},
+             {"sofa", -4, -6},     {"rug", -4, -5},      {"bench", -4, -2},
+             {"bench", -2, -2},    {"bench", 2, -2},     {"bench", 4, -2},
+             {"plant", -5, 1},     {"plant", 7, 1}});
 
     // Warehouse / Engineering Workshop (west, 3 floors)
     Object *warehouse = outdoor->place_object(
         {Object::Type::building, 3, -14, 0});
-    generate_interior(warehouse, disp.world);
+    generate_interior(warehouse, disp.world, "workshop");
     Place *warehouse_interior = warehouse->place;
-    // Partitions and workbenches/storage props
-    warehouse_interior->place_object({Object::Type::wall, 0, -2, -10});
-    warehouse_interior->place_object({Object::Type::wall, 0, 2, -8});
-    warehouse_interior->place_object({Object::Type::wall, 0, -2, -7});
-    place_with_id(warehouse_interior, Object::Type::prop, -4, -3, "barrel");
-    place_with_id(warehouse_interior, Object::Type::prop, -3, -3, "barrel");
-    place_with_id(warehouse_interior, Object::Type::prop, 4, -3, "crate");
-    place_with_id(warehouse_interior, Object::Type::prop, 2, -3, "counter");
-    place_with_id(warehouse_interior, Object::Type::prop, 0, -3, "lantern");
+    furnish(warehouse_interior,
+            {{"workbench", -3, -10}, {"workbench", 3, -10}, {"lantern", 5, -10},
+             {"crate", 5, -6},       {"crate", 5, -5},      {"crate", 5, -3},
+             {"barrel", -3, -3},     {"barrel", -2, -2},    {"table", 2, -4},
+             {"chair", 2, -5},       {"trash_can", 5, -8}});
 
     // House / Astronomy Library (north, 2 floors)
     Object *house = outdoor->place_object(
         {Object::Type::building, 2, 0, 18});
-    generate_interior(house, disp.world);
+    generate_interior(house, disp.world, "library");
     Place *house_interior = house->place;
-    // Study partitions and library furnishings
-    house_interior->place_object({Object::Type::wall, 0, -1, -10});
-    house_interior->place_object({Object::Type::wall, 0, 2, -9});
-    place_with_id(house_interior, Object::Type::prop, -3, -4, "bookshelf");
-    place_with_id(house_interior, Object::Type::prop, 3, -4, "bookshelf");
-    place_with_id(house_interior, Object::Type::prop, 1, -5, "bench");
-    place_with_id(house_interior, Object::Type::prop, -2, -5, "lantern");
-    place_with_id(house_interior, Object::Type::prop, 3, -10, "flower_pot");
+    // A row of bookshelves on one side, and a place to read on the other
+    furnish(house_interior,
+            {{"bookshelf", -2, ROOM_WALL_SIDE}, {"bookshelf", 2, -9}, {"bookshelf", 3, -9},
+             {"bookshelf", 4, -9},   {"bookshelf", 2, -7}, {"bookshelf", 3, -7},
+             {"bookshelf", 4, -7},   {"sofa", -1, -5},     {"rug", -1, -4},
+             {"table", 2, -4},       {"chair", 2, -5},     {"lantern", 0, -5},
+             {"plant", 4, -10},      {"plant", 4, -4}});
 
     // School (next to the library, 3 floors)
     Object *school = outdoor->place_object(
         {Object::Type::building, 3, 10, 18});
-    generate_interior(school, disp.world);
+    generate_interior(school, disp.world, "school");
     Place *school_interior = school->place;
     // The camera faces the wall with the door, so that's the front of the class
-    place_with_id(school_interior, Object::Type::prop, -2, -11, "blackboard");
-    place_with_id(school_interior, Object::Type::prop, -4, -11, "bookshelf");
-    place_with_id(school_interior, Object::Type::prop, 3, -11, "globe");
+    place_with_id(school_interior, Object::Type::prop, -2, ROOM_WALL_SIDE, "blackboard");
+    place_with_id(school_interior, Object::Type::prop, -3, ROOM_WALL_SIDE, "bookshelf");
+    place_with_id(school_interior, Object::Type::prop, 3, ROOM_WALL_SIDE, "globe");
     place_with_id(school_interior, Object::Type::prop, 5, -10, "microscope");
-    for (int x : {-4, -2, 2, 4})
+    for (int x : {-3, -2, 2, 3})
     {
         place_with_id(school_interior, Object::Type::prop, (float)x, -7,
                       "desk");
@@ -151,8 +134,10 @@ Dispatcher generate_sample_world()
     // player stands in front of them
     place_with_id(school_interior, Object::Type::prop, -3, -4, "molecules");
     place_with_id(school_interior, Object::Type::prop, 3, -4, "balance");
-    place_with_id(school_interior, Object::Type::prop, -4, -2, "lantern");
-    place_with_id(school_interior, Object::Type::prop, 5, -2, "flower_pot");
+    place_with_id(school_interior, Object::Type::prop, -3, -2, "lantern");
+    place_with_id(school_interior, Object::Type::prop, 5, -2, "plant");
+    place_with_id(school_interior, Object::Type::prop, 0, -3, "rug");
+    place_with_id(school_interior, Object::Type::prop, -3, -9, "plant");
     place_with_id(school_interior, Object::Type::npc, 1, -9, "Teacher");
 
     // === Trees and Grass ===

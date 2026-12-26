@@ -497,19 +497,20 @@ struct MergedBoxGroup
     std::vector<Matrix4> matrices;
 };
 
-static void emit_object_draws(GltfExport &e, int parent, const Object &object)
+static void emit_object_draws(GltfExport &e, int parent, const Object &object,
+                              const Room &room)
 {
     NodeSink sink = {&e, parent};
     if (!e.options.merge_object_meshes)
     {
         emit_place_object({add_draw, &sink}, *e.resources, object,
-                          Matrix4::identity());
+                          Matrix4::identity(), room);
         return;
     }
 
     CollectedDrawList collected;
     emit_place_object({collect_draw, &collected}, *e.resources, object,
-                      Matrix4::identity());
+                      Matrix4::identity(), room);
 
     std::vector<MergedBoxGroup> groups;
     for (const GenDraw &draw : collected.draws)
@@ -675,6 +676,7 @@ static int export_interior_node(GltfExport &e, Place &place, const char *name,
     e.nodes[root].children.push_back(ground);
     NodeSink ground_sink = {&e, ground};
     emit_place_ground({add_draw, &ground_sink}, *e.resources, place);
+    Room room = Room::find(place);
 
     for (auto &object : iter(place.objects))
     {
@@ -685,7 +687,7 @@ static int export_interior_node(GltfExport &e, Place &place, const char *name,
                             place_object_matrix(object));
         e.nodes[root].children.push_back(node);
 
-        emit_object_draws(e, node, object);
+        emit_object_draws(e, node, object, room);
 
         std::string extras = "{\"type\":";
         append_json_string(extras, type_name);
@@ -723,6 +725,7 @@ static int export_place(GltfExport &e, Place &place, const char *name)
     e.scenes[scene].nodes.push_back(ground);
     NodeSink ground_sink = {&e, ground};
     emit_place_ground({add_draw, &ground_sink}, *e.resources, place);
+    Room room = Room::find(place);
 
     for (auto &object : iter(place.objects))
     {
@@ -733,7 +736,7 @@ static int export_place(GltfExport &e, Place &place, const char *name)
                             place_object_matrix(object));
         e.scenes[scene].nodes.push_back(node);
 
-        emit_object_draws(e, node, object);
+        emit_object_draws(e, node, object, room);
 
         std::string extras = "{\"type\":";
         append_json_string(extras, type_name);

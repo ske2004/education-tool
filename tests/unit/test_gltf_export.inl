@@ -93,7 +93,8 @@ TEST(GltfExport, WritesEveryObject)
     CHECK_EQ(data->scene->nodes_count, (size_t)6);
     CHECK_TRUE(find_node(data, "barrel"));
     CHECK_TRUE(find_node(data, "bench"));
-    CHECK_TRUE(find_node(data, "cube_window"));
+    CHECK_TRUE(find_node(data, "floor_windows"));
+    CHECK_TRUE(find_node(data, "house_door"));
     CHECK_TRUE(find_node(data, "grass_floor"));
     CHECK_TRUE(find_node(data, "invalid"));
     CHECK_TRUE(data->images_count > 0);

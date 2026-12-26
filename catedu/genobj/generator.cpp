@@ -46,6 +46,12 @@ void GeneratedObject::swing_last(Vector3 pivot, float angle)
     components[num_components - 1].swing = angle;
 }
 
+void GeneratedObject::light_last(Color night_color)
+{
+    assert(num_components > 0);
+    components[num_components - 1].night_color = night_color;
+}
+
 void GeneratedObject::tilt_last(Vector3 pivot, float angle)
 {
     assert(num_components > 0);

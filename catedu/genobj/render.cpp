@@ -69,6 +69,17 @@ static void apply_lighting(Params &params, float time_of_day)
     }
 }
 
+// Lamps keep rooms bright. It's a bit warmer and darker at night.
+static void apply_room_lighting(Params &params, float time_of_day)
+{
+    float night = glow_strength(time_of_day);
+    params.light_dir = {-0.45f, -1.0f, -0.75f};
+    params.light_color = lerp(Vector4{0.62f, 0.6f, 0.55f, 1},
+                              Vector4{0.62f, 0.5f, 0.34f, 1}, night);
+    params.ambient_color = lerp(Vector4{0.5f, 0.49f, 0.5f, 1},
+                                Vector4{0.38f, 0.34f, 0.36f, 1}, night);
+}
+
 static void render_draw(void *user, const GenDraw &draw)
 {
     GenRenderSink *render = (GenRenderSink *)user;
@@ -78,7 +89,20 @@ static void render_draw(void *user, const GenDraw &draw)
     vs_params.model = draw.matrix;
     vs_params.lightness = draw.glow ? glow_strength(render->time_of_day)
                                    : render->lightness;
-    apply_lighting(vs_params, render->time_of_day);
+    if (render->indoors)
+    {
+        apply_room_lighting(vs_params, render->time_of_day);
+    }
+    else
+    {
+        apply_lighting(vs_params, render->time_of_day);
+    }
+    if (draw.night_color.w > 0)
+    {
+        float night = glow_strength(render->time_of_day);
+        vs_params.color_mul = lerp(draw.color, draw.night_color, night);
+        vs_params.lightness = max(vs_params.lightness, night);
+    }
 
     render->renderer->render_model(*draw.model, vs_params);
 }
@@ -108,6 +132,7 @@ void genobj_emit_object(GenSink sink, const GenResources &resources,
 
         GenDraw draw = {&resources.box, "cube", matrix * box,
                         component.color.to_vector4()};
+        draw.night_color = component.night_color.to_vector4();
         if (component.model)
         {
             TableId id = resources.spec->find_model_by_name(component.model);

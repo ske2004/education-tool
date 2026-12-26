@@ -23,6 +23,8 @@ struct GeneratedObjectComponent
     const char *model;
     Vector3 position;
     float scale;
+    // Changes to this color at night and shines, unless it's transparent.
+    Color night_color;
 };
 
 struct GeneratedObject
@@ -37,6 +39,8 @@ struct GeneratedObject
                     Color color = Color::hex(0xFFFFFFFF), float scale = 1);
     // Swings the last component forward, to +Z when it hangs down from the pivot.
     void swing_last(Vector3 pivot, float angle);
+    // Makes the last component shine in this color at night.
+    void light_last(Color night_color);
     // Raises the +X side of the last component.
     void tilt_last(Vector3 pivot, float angle);
 };

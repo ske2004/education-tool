@@ -7,6 +7,7 @@
 #include "catedu/gui/transition/transition.hpp"
 #include "catedu/scene/navigation.hpp"
 #include "catedu/scene/physics.hpp"
+#include "catedu/scene/room.hpp"
 #include "catedu/sys/input.hpp"
 #include "catedu/ui/widgets.hpp"
 #include "catedu/ui/rendering/make_brush.hpp"
@@ -200,25 +201,8 @@ Playtest Playtest::create(World world)
             *obj.place = Place::create();
             obj.place->interior = true;
 
-            int dim = 6 + 2 * obj.floors;
-            if (dim > 20) dim = 20;
-
-            int left_x  = -(dim / 2 - 1);
-            int right_x = dim / 2;
-            int south_y = -12;
-            int north_y = south_y + dim - 1;
-
-            for (int x = left_x; x <= right_x; x++) {
-                obj.place->place_object({Object::Type::wall, 0, (float)x, (float)south_y});
-                obj.place->place_object({Object::Type::wall, 0, (float)x, (float)north_y});
-            }
-            for (int y = south_y + 1; y <= north_y - 1; y++) {
-                obj.place->place_object({Object::Type::wall, 0, (float)left_x, (float)y});
-                obj.place->place_object({Object::Type::wall, 0, (float)right_x, (float)y});
-            }
-            
-            int spawn_y = (south_y + north_y) / 2;
-            obj.place->place_object({Object::Type::player, 0, 0, (float)spawn_y});
+            build_room(obj.place, obj.floors);
+            furnish_room(obj.place, obj.floors);
         }
     }
 

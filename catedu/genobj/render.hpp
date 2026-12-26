@@ -27,6 +27,8 @@ struct GenDraw
     Vector4 color;
     // Shines at night, see `glow_strength`.
     bool glow;
+    // The color it changes to and shines in at night, if it isn't transparent.
+    Vector4 night_color;
 };
 
 // Receives the model instances that make up an object, so the same
@@ -44,6 +46,8 @@ struct GenRenderSink
     float time_of_day;
     // How much of the shading to leave out, from 0 to 1.
     float lightness;
+    // Rooms are lit by lamps from the side of the camera, at any time of day.
+    bool indoors;
 
     GenSink sink();
 };

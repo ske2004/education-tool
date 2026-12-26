@@ -1,6 +1,7 @@
 #include "agent_server.hpp"
 #include "catedu/gui/editor/dispatcher.hpp"
 #include "catedu/resources/resources.hpp"
+#include "catedu/scene/room.hpp"
 #include "catedu/scene/gltf_export.hpp"
 #include "catedu/scene/navigation.hpp"
 #include "catedu/scene/world_file.hpp"
@@ -183,29 +184,7 @@ static void ensure_interior(Object *object, World &world)
     *object->place = Place::create();
     object->place->interior = true;
 
-    Place *place = object->place;
-    int floors = object->floors > 0 ? object->floors : 1;
-    int dim = 6 + 2 * floors;
-    if (dim > 20)
-    {
-        dim = 20;
-    }
-
-    int left_x = -(dim / 2 - 1);
-    int right_x = dim / 2;
-    int south_y = -12;
-    int north_y = south_y + dim - 1;
-
-    for (int x = left_x; x <= right_x; x++)
-    {
-        place->place_object({Object::Type::wall, 0, (float)x, (float)south_y});
-        place->place_object({Object::Type::wall, 0, (float)x, (float)north_y});
-    }
-    for (int y = south_y + 1; y <= north_y - 1; y++)
-    {
-        place->place_object({Object::Type::wall, 0, (float)left_x, (float)y});
-        place->place_object({Object::Type::wall, 0, (float)right_x, (float)y});
-    }
+    build_room(object->place, object->floors);
 }
 
 static void handle_place(AgentServer &server, const char *line)

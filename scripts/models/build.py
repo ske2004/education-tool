@@ -56,6 +56,11 @@ PALETTE = {
     "lips": 0xB5564EFF,
     "wool": 0xF6F1E6FF,
     "fleece_skin": 0x4B4550FF,
+    "cream": 0xF3E7CDFF,
+    "brass": 0xD9A83CFF,
+    "fabric": 0x2F7F86FF,
+    "fabric_light": 0x58A6A8FF,
+    "fabric_red": 0xA63D40FF,
 }
 CELLS = 8  # The palette is a grid of CELLS x CELLS colors...
 CELL_PX = 8  # ...each a square this wide, so filtering doesn't mix them.
@@ -179,6 +184,30 @@ class Builder:
                 ]
                 part.faces.new(list(dict.fromkeys(corners)))
         self._add(part, color, Matrix())
+
+    def _extrude(self, outline, depths, color, place):
+        """Pulls a convex outline between two depths. `place` gives the corners."""
+        part = bmesh.new()
+        ends = [[part.verts.new(place(p, d)) for p in outline] for d in depths]
+        part.faces.new(ends[0])
+        part.faces.new(ends[1])
+        for i in range(len(outline)):
+            j = (i + 1) % len(outline)
+            part.faces.new([ends[0][i], ends[0][j], ends[1][j], ends[1][i]])
+        bmesh.ops.recalc_face_normals(part, faces=part.faces[:])
+        self._add(part, color, Matrix())
+
+    def prism(self, outline, reach, color):
+        """An outline of (z, y) points, pulled to both sides along X."""
+        self._extrude(outline, (-reach, reach), color, lambda p, d: (d, p[1], p[0]))
+
+    def prism_front(self, outline, depths, color):
+        """An outline of (x, y) points, pulled along Z."""
+        self._extrude(outline, depths, color, lambda p, d: (p[0], p[1], d))
+
+    def prism_flat(self, outline, heights, color):
+        """An outline of (x, z) points that lies flat, pulled along Y."""
+        self._extrude(outline, heights, color, lambda p, d: (p[0], d, p[1]))
 
     def map_ball(self, radius, texture, sides=48, rings=24):
         """A ball around the origin, wrapped in a map of the world."""
@@ -305,7 +334,9 @@ def check(path):
         or path.stem.endswith(("_glow", "_ball", "_drawing", "_idle"))
         or path.stem in BODY_PARTS
         or path.stem in CHALK_SIGNS
-        or path.stem in PUZZLE_PARTS,
+        or path.stem in PUZZLE_PARTS
+        or path.stem in BUILDING_PARTS
+        or path.stem == "painting",
         f"doesn't rest on the ground: y starts at {low[1]}",
     )
     print(f"{path.stem}: {len(indices) // 3} triangles, from {low} to {high}")
@@ -952,6 +983,361 @@ BODY_PARTS = {
 }  # fmt: skip
 
 
+# Parts of buildings. The engine stacks them on a building that's 8 wide, with
+# its front at z = -4 and floors that are 2 high. Those that are "tint" get
+# their color from the engine, and have to be models of their own for that.
+def on_each_side(b, side, x, y, z, size, color):
+    """A box on a side of a building, `z` out from its wall."""
+    width, height, depth = size
+    if side in ("front", "back"):
+        sign = -1 if side == "front" else 1
+        b.box((x, y, sign * (4 + z)), (width, height, depth), color, bevel=0)
+    else:
+        sign = -1 if side == "left" else 1
+        b.box((sign * (4 + z), y, x), (depth, height, width), color, bevel=0)
+
+
+def windows_of(ground):
+    """The side, middle, width and number of panes of each window on a floor."""
+    for side in ("front", "back", "left", "right"):
+        if ground and side == "front":
+            # Leaves room for the door.
+            yield from ((side, x, 1.7, 3) for x in (-2.45, 2.45))
+        else:
+            yield from ((side, x, 0.9, 2) for x in (-3, -1.15, 1.15, 3))
+
+
+def window_frames(ground):
+    def build(b):
+        for side, x, width, panes in windows_of(ground):
+            for offset in (-width / 2, width / 2):
+                on_each_side(b, side, x + offset, 1.1, 0.03, (0.09, 1.19, 0.1), "white")
+            on_each_side(b, side, x, 1.65, 0.04, (width + 0.18, 0.1, 0.14), "white")
+            on_each_side(b, side, x, 0.53, 0.08, (width + 0.24, 0.08, 0.24), "stone_light")
+            on_each_side(b, side, x, 1.22, 0.02, (width, 0.05, 0.07), "white")
+            for i in range(1, panes):
+                offset = width * (i / panes - 0.5)
+                on_each_side(b, side, x + offset, 1.1, 0.02, (0.05, 1.1, 0.07), "white")
+
+    return build
+
+
+def window_glass(ground):
+    def build(b):
+        for side, x, width, _ in windows_of(ground):
+            on_each_side(b, side, x, 1.1, 0.005, (width, 1.1, 0.05), "tint")
+
+    return build
+
+
+def flower_boxes(b):
+    # Under the front windows of an upper floor
+    for x in (-3, -1.15, 1.15, 3):
+        b.box((x, 0.4, -4.17), (0.86, 0.2, 0.24), "wood")
+        for i in range(5):
+            at = x - 0.32 + i * 0.16
+            b.ball((at, 0.54, -4.17), (0.11, 0.09, 0.1), "leaf" if i % 2 else "leaf_light")
+            color = ("petal", "book_yellow", "book_red")[i % 3]
+            b.ball((at, 0.63, -4.21 + 0.05 * (i % 2)), (0.05, 0.05, 0.05), color)
+
+
+def house_door(b):
+    b.box((0, 0.94, -4.02), (0.94, 1.72, 0.08), "tint", bevel=0)
+    for x in (-0.22, 0.22):
+        b.box((x, 0.5, -4.07), (0.32, 0.62, 0.04), "tint")
+        b.box((x, 1.22, -4.07), (0.32, 0.6, 0.04), "tint")
+
+
+def house_door_frame(b):
+    for x in (-0.54, 0.54):
+        b.box((x, 0.98, -4.06), (0.14, 1.8, 0.16), "white")
+    b.box((0, 1.87, -4.06), (1.22, 0.12, 0.18), "white")
+    b.box((0, 0.04, -4.25), (1.5, 0.08, 0.5), "stone_light")
+    b.ball((0.38, 0.92, -4.12), (0.045, 0.045, 0.045), "brass")
+    # A roof over the door, held by two braces
+    b.box((0, 2.02, -4.32), (1.6, 0.07, 0.7), "metal_dark", tilt=-10)
+    for x in (-0.66, 0.66):
+        b.tube((x, 1.62, -4.03), (x, 1.96, -4.5), 0.025, "metal_dark", sides=6)
+
+
+ROOF_RISE, ROOF_RUN = 2.3, 4.5  # How far a slope goes up and in
+
+
+def roof_gable(b):
+    # The ridge goes along X, so that the front shows the tiles.
+    rows = 9
+    angle = math.degrees(math.atan2(ROOF_RISE, ROOF_RUN))
+    length = math.hypot(ROOF_RISE, ROOF_RUN) / rows
+    for side in SIDES:
+        for i in range(rows):
+            up = (i + 0.5) / rows
+            b.box(
+                (0, up * ROOF_RISE + 0.02, side * (1 - up) * ROOF_RUN),
+                (8.8, 0.1, length + 0.1), "tint", bevel=0,
+                tilt=side * (angle - 5),
+            )  # fmt: skip
+    b.box((0, ROOF_RISE + 0.08, 0), (8.86, 0.16, 0.3), "tint", bevel=0.03)
+
+
+def roof_gable_wall(b):
+    # The triangles at the ends, with the part under the roof in between
+    low, high = 0, ROOF_RISE * 4 / ROOF_RUN
+    b.prism([(-4, low), (4, low), (0, high)], 3.99, "tint")
+
+
+def roof_gable_trim(b):
+    # The boards along the edges, and a round window at each end
+    angle = math.degrees(math.atan2(ROOF_RISE, ROOF_RUN))
+    length = math.hypot(ROOF_RISE, ROOF_RUN)
+    for x in (-4.38, 4.38):
+        for side in SIDES:
+            b.box(
+                (x, ROOF_RISE / 2 - 0.09, side * ROOF_RUN / 2),
+                (0.08, 0.2, length), "white", bevel=0, tilt=side * angle,
+            )  # fmt: skip
+        wall = math.copysign(3.98, x)
+        out = math.copysign(0.06, x)
+        b.tube((wall, 0.85, 0), (wall + out, 0.85, 0), 0.42, "white", sides=20)
+        b.tube((wall, 0.85, 0), (wall + out * 1.3, 0.85, 0), 0.33, "water", sides=20)
+    for z in (-4.47, 4.47):
+        b.box((0, -0.06, z), (8.8, 0.13, 0.1), "white", bevel=0)  # Gutter
+
+
+def roof_machines(b):
+    # What stands on a flat roof
+    b.box((-1.9, 0.5, 1.2), (1.6, 1, 1.4), "stone")  # Way up
+    b.box((-1.9, 1.04, 1.2), (1.8, 0.1, 1.6), "metal_dark")
+    b.box((-1.9, 0.42, 0.48), (0.6, 0.84, 0.05), "metal", bevel=0)
+    b.box((1.9, 0.35, -0.8), (1.2, 0.6, 0.9), "stone_light")  # Air conditioning
+    b.box((1.9, 0.03, -0.8), (1.3, 0.06, 1), "metal_dark", bevel=0)
+    b.tube((1.9, 0.65, -0.8), (1.9, 0.68, -0.8), 0.34, "metal_dark", sides=16)
+    for x in (1.2, 1.8):
+        b.tube((x, 0, 1.8), (x, 0.6, 1.8), 0.1, "metal", sides=10)
+        b.tube((x, 0.6, 1.8), (x, 0.72, 1.8), 0.17, "metal_dark", end_radius=0.05, sides=10)
+
+
+def roof_flag(b):
+    b.box((0, 0.1, 0), (0.5, 0.2, 0.5), "stone_light")
+    b.tube((0, 0.2, 0), (0, 3, 0), 0.05, "metal", sides=8)
+    b.ball((0, 3.03, 0), (0.09, 0.09, 0.09), "brass")
+    for i in range(6):
+        # It waves in the wind.
+        z = 0.07 * math.sin(i * 1.1)
+        for y, color in ((2.72, "book_blue"), (2.5, "book_yellow"), (2.28, "leaf")):
+            b.box((0.16 + i * 0.22, y, z), (0.23, 0.22, 0.03), color, bevel=0)
+
+
+def pediment(b):
+    # The triangle on top of the front of the town hall
+    b.prism_front([(-3, 0), (3, 0), (0, 1.25)], (-4.3, -3.7), "stone_light")
+    b.prism_front([(-2.3, 0.16), (2.3, 0.16), (0, 1.08)], (-4.33, -4.2), "white")
+    b.box((0, 0.04, -4), (6.3, 0.14, 0.8), "white")
+
+
+def sign(emblem):
+    """A round sign over the door, with an emblem that faces -Z."""
+
+    def build(b):
+        b.tube((0, 0, -3.98), (0, 0, -4.12), 0.5, "wood_dark", sides=28)
+        b.tube((0, 0, -4.05), (0, 0, -4.14), 0.44, "cream", sides=28)
+        emblem(b)
+
+    return build
+
+
+def emblem_book(b):
+    b.box((0, -0.01, -4.15), (0.62, 0.42, 0.03), "book_green", bevel=0)
+    for x in (-0.15, 0.15):
+        b.box((x, 0.01, -4.17), (0.27, 0.37, 0.04), "white", bevel=0)
+        for y in (-0.08, 0, 0.08):
+            b.box((x, y, -4.195), (0.18, 0.02, 0.01), "ink", bevel=0)
+
+
+def emblem_gear(b):
+    for i in range(8):
+        turn = math.tau * i / 8
+        x, y = math.cos(turn), math.sin(turn)
+        b.tube((x * 0.2, y * 0.2, -4.17), (x * 0.34, y * 0.34, -4.17), 0.055, "metal", sides=6)
+    b.tube((0, 0, -4.13), (0, 0, -4.2), 0.26, "metal", sides=24)
+    b.tube((0, 0, -4.15), (0, 0, -4.21), 0.11, "cream", sides=16)
+
+
+def emblem_cap(b):
+    # A graduation cap, seen from the front
+    b.prism_front([(-0.36, 0.08), (0, -0.06), (0.36, 0.08), (0, 0.22)], (-4.2, -4.13), "ink")
+    b.prism_front([(-0.2, -0.18), (0.2, -0.18), (0.2, 0.0), (0, -0.08), (-0.2, 0.0)], (-4.18, -4.13), "ink")
+    b.box((0.3, -0.06, -4.2), (0.025, 0.26, 0.02), "book_yellow", bevel=0)
+    b.ball((0.3, -0.2, -4.2), (0.04, 0.06, 0.03), "book_yellow")
+
+
+def emblem_clock(b):
+    for i in range(12):
+        turn = math.tau * i / 12
+        size = 0.045 if i % 3 == 0 else 0.025
+        b.tube(
+            (math.cos(turn) * 0.36, math.sin(turn) * 0.36, -4.13),
+            (math.cos(turn) * 0.36, math.sin(turn) * 0.36, -4.16), size, "ink", sides=8,
+        )  # fmt: skip
+    b.tube((0, 0, -4.16), (0.16, 0.12, -4.16), 0.025, "ink", sides=6)
+    b.tube((0, 0, -4.165), (-0.17, 0.25, -4.165), 0.018, "ink", sides=6)
+    b.ball((0, 0, -4.17), (0.04, 0.04, 0.03), "book_red")
+
+
+# Parts of a room, seen from the inside. The front of each is at +Z, which is
+# where the camera is, and the wall behind it ends at z = 0.
+def room_door(b):
+    for x in (-0.46, 0.46):
+        b.box((x, 0.85, 0.03), (0.9, 1.7, 0.08), "wood", bevel=0.01)
+        b.box((x, 0.42, 0.075), (0.6, 0.5, 0.03), "wood_dark")
+        b.box((x, 1.2, 0.07), (0.6, 0.66, 0.03), "white", bevel=0)
+        b.box((x, 1.2, 0.08), (0.5, 0.56, 0.03), "water", bevel=0)
+        b.box((x * 0.2, 0.85, 0.11), (0.04, 0.24, 0.05), "brass", bevel=0)
+    for x in (-0.99, 0.99):
+        b.box((x, 0.88, 0.05), (0.16, 1.76, 0.18), "white")
+    b.box((0, 1.77, 0.05), (2.14, 0.14, 0.2), "white")
+    # A mat, and a sign with somebody running out
+    b.box((0, 0.015, 0.75), (1.5, 0.03, 0.7), "leaf", bevel=0)
+    b.box((0, 0.025, 0.75), (1.3, 0.03, 0.5), "leaf_light", bevel=0)
+
+
+def room_window(b):
+    for x in (-0.62, 0.62):
+        b.box((x, 1.3, 0.03), (0.09, 0.96, 0.12), "white", bevel=0)
+    b.box((0, 1.76, 0.03), (1.33, 0.09, 0.13), "white", bevel=0)
+    b.box((0, 0.84, 0.07), (1.45, 0.07, 0.24), "white", bevel=0)
+    b.box((0, 1.3, 0.02), (0.05, 0.9, 0.08), "white", bevel=0)
+    b.box((0, 1.38, 0.02), (1.2, 0.05, 0.08), "white", bevel=0)
+    b.tube((-0.88, 1.84, 0.11), (0.88, 1.84, 0.11), 0.025, "brass", sides=8)
+    for side in SIDES:
+        for i in range(4):  # Folds of the curtain
+            b.box(
+                (side * (0.8 - i * 0.075), 1.31, 0.1 + 0.02 * (i % 2)),
+                (0.08, 1.04, 0.05), "fabric_red", bevel=0.01,
+            )  # fmt: skip
+
+
+def room_window_glass(b):
+    b.box((0, 1.3, 0), (1.2, 0.9, 0.05), "tint", bevel=0)
+
+
+# Furniture
+def rug(b):
+    b.box((0, 0.008, 0), (3, 0.016, 2), "fabric_red", bevel=0)
+    b.box((0, 0.013, 0), (2.7, 0.016, 1.7), "cream", bevel=0)
+    b.box((0, 0.018, 0), (2.5, 0.016, 1.5), "fabric_red", bevel=0)
+    for x in (-0.75, 0, 0.75):
+        b.prism_flat([(x - 0.3, 0), (x, -0.5), (x + 0.3, 0), (x, 0.5)], (0.01, 0.03), "book_yellow")
+        b.prism_flat([(x - 0.16, 0), (x, -0.28), (x + 0.16, 0), (x, 0.28)], (0.01, 0.034), "fabric")
+    for x in (-1.54, 1.54):
+        for i in range(12):
+            b.box((x, 0.006, -0.93 + i * 0.169), (0.09, 0.012, 0.05), "cream", bevel=0)
+
+
+def table(b):
+    b.tube((0, 0.56, 0), (0, 0.62, 0), 0.62, "wood", sides=28)
+    b.tube((0, 0.06, 0), (0, 0.56, 0), 0.07, "wood_dark", sides=12)
+    b.tube((0, 0, 0), (0, 0.08, 0), 0.34, "wood_dark", end_radius=0.2, sides=20)
+    # A bowl of fruit and a cup
+    b.lathe([(0, 0.62), (0.1, 0.62), (0.21, 0.72), (0.19, 0.72), (0, 0.66)], "white")
+    b.ball((-0.07, 0.74, 0.02), (0.075, 0.075, 0.075), "book_red", detail=2)
+    b.ball((0.07, 0.74, 0.05), (0.075, 0.075, 0.075), "book_yellow", detail=2)
+    b.ball((0.01, 0.75, -0.08), (0.075, 0.075, 0.075), "leaf_light", detail=2)
+    b.tube((0.36, 0.62, 0.2), (0.36, 0.72, 0.2), 0.05, "fabric", end_radius=0.06)
+
+
+def chair(b):
+    b.box((0, 0.37, 0), (0.46, 0.06, 0.44), "wood")
+    b.soft_box((0, 0.42, 0.01), (0.4, 0.06, 0.38), "fabric", 0.02)
+    for x in (-0.19, 0.19):
+        b.box((x, 0.17, 0.17), (0.05, 0.34, 0.05), "wood_dark", bevel=0)
+        b.box((x, 0.43, -0.19), (0.05, 0.86, 0.05), "wood_dark", bevel=0)
+    for y in (0.6, 0.78):
+        b.box((0, y, -0.19), (0.38, 0.1, 0.035), "wood")
+
+
+def sofa(b):
+    for x in (-0.75, 0.75):
+        for z in (-0.25, 0.25):
+            b.box((x, 0.04, z), (0.08, 0.08, 0.08), "wood_dark", bevel=0)
+    b.soft_box((0, 0.2, 0), (1.7, 0.26, 0.72), "fabric", 0.05)
+    b.soft_box((0, 0.5, -0.27), (1.7, 0.6, 0.22), "fabric", 0.08)
+    for x in (-0.8, 0.8):
+        b.soft_box((x, 0.36, 0.02), (0.2, 0.46, 0.74), "fabric", 0.08)
+    for x in (-0.35, 0.35):
+        b.soft_box((x, 0.38, 0.06), (0.68, 0.16, 0.56), "fabric_light", 0.05)
+    b.soft_box((-0.52, 0.56, -0.06), (0.32, 0.3, 0.14), "book_yellow", 0.06)
+
+
+def plant(b):
+    b.lathe([(0, 0), (0.17, 0), (0.24, 0.36), (0.2, 0.36), (0, 0.33)], "white")
+    b.tube((0, 0.3, 0), (0, 0.335, 0), 0.2, "soil", sides=16)
+    b.tube((0, 0.33, 0), (0, 0.75, 0), 0.03, "wood_dark", sides=6)
+    for i in range(11):
+        turn = i * 2.4  # The golden angle, so leaves don't cover each other
+        height = 0.5 + i * 0.065
+        reach = 0.34 - i * 0.022
+        b.ball(
+            (math.cos(turn) * reach * 0.6, height, math.sin(turn) * reach * 0.6),
+            (0.17, 0.09, 0.17), "leaf" if i % 2 else "leaf_light", detail=2,
+        )  # fmt: skip
+
+
+def painting(b):
+    # Hangs on a wall that ends at the middle of its tile.
+    b.box((0, 1.32, 0.02), (0.96, 0.72, 0.06), "brass")
+    b.box((0, 1.32, 0.045), (0.84, 0.6, 0.03), "water", bevel=0)
+    b.box((0, 1.11, 0.05), (0.84, 0.18, 0.03), "leaf_light", bevel=0)
+    b.prism_front([(-0.38, 1.2), (0.06, 1.2), (-0.16, 1.45)], (0.05, 0.067), "stone")
+    b.prism_front([(-0.08, 1.2), (0.36, 1.2), (0.14, 1.38)], (0.05, 0.069), "stone_light")
+    b.tube((0.27, 1.5, 0.05), (0.27, 1.5, 0.068), 0.06, "book_yellow", sides=16)
+
+
+def workbench(b):
+    b.box((0, 0.62, 0), (1.6, 0.08, 0.6), "wood")
+    b.box((0, 0.2, 0), (1.4, 0.04, 0.46), "wood_dark", bevel=0)
+    for x in (-0.7, 0.7):
+        for z in (-0.22, 0.22):
+            b.box((x, 0.3, z), (0.09, 0.6, 0.09), "wood_dark", bevel=0)
+    b.box((-0.4, 0.33, 0), (0.42, 0.22, 0.32), "book_red")  # Toolbox
+    b.tube((-0.52, 0.47, 0), (-0.28, 0.47, 0), 0.02, "metal", sides=6)
+    b.box((0.58, 0.73, 0.12), (0.16, 0.14, 0.24), "metal")  # Vise
+    b.tube((0.58, 0.73, 0.24), (0.58, 0.73, 0.36), 0.02, "metal_dark", sides=8)
+    b.tube((-0.5, 0.68, 0.1), (-0.16, 0.68, 0.16), 0.02, "wood_dark", sides=6)  # Hammer
+    b.box((-0.5, 0.69, 0.1), (0.07, 0.06, 0.2), "metal")
+    for x, y, size in ((0.1, -0.02, 0.13), (0.28, 0.1, 0.09)):  # Gears
+        for i in range(8):
+            turn = math.tau * i / 8
+            tip = (x + math.cos(turn) * size, 0.68, y + math.sin(turn) * size)
+            b.box(tip, (0.035, 0.03, 0.035), "brass", bevel=0)
+        b.tube((x, 0.66, y), (x, 0.7, y), size * 0.92, "brass", sides=16)
+    # A board with tools on it
+    b.box((0, 1.12, -0.28), (1.6, 0.7, 0.04), "wood_dark", bevel=0)
+    for i, color in enumerate(("book_red", "book_blue", "book_yellow", "book_green")):
+        x = -0.55 + i * 0.36
+        b.box((x, 1.0, -0.24), (0.05, 0.2, 0.04), color, bevel=0)
+        b.box((x, 1.2, -0.24), (0.03 + 0.04 * (i % 2), 0.2, 0.03), "metal", bevel=0)
+
+
+BUILDING_PARTS = {
+    "floor_windows": window_frames(False),
+    "floor_glass": window_glass(False),
+    "ground_windows": window_frames(True),
+    "ground_glass": window_glass(True),
+    "sign_library": sign(emblem_book),
+    "sign_workshop": sign(emblem_gear),
+    "sign_school": sign(emblem_cap),
+    "sign_town_hall": sign(emblem_clock),
+    **{
+        part.__name__: part
+        for part in (
+            flower_boxes, house_door, house_door_frame, roof_gable, roof_gable_wall,
+            roof_gable_trim, roof_machines, roof_flag, pediment, room_door,
+            room_window, room_window_glass,
+        )
+    },
+}  # fmt: skip
+
+
 # A "_glow" model is the part of a prop that shines at night. The engine draws
 # it in the same place as the prop. "globe_ball" is the part of the globe that
 # turns, and "blackboard_drawing" is what sums replace on the blackboard.
@@ -975,6 +1361,14 @@ MODELS = {
     "balance_idle": balance_idle,
     "molecules": molecules,
     "molecules_idle": molecules_idle,
+    "rug": rug,
+    "table": table,
+    "chair": chair,
+    "sofa": sofa,
+    "plant": plant,
+    "painting": painting,
+    "workbench": workbench,
+    **BUILDING_PARTS,
     **PUZZLE_PARTS,
     **BODY_PARTS,
     **CHALK_SIGNS,

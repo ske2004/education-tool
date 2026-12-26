@@ -6,6 +6,8 @@
 #include "catedu/gui/editor/edit_delete.hpp"
 #include "catedu/gui/editor/edit_line.hpp"
 #include "catedu/gui/editor/playtest.hpp"
+#include "catedu/resources/resources.hpp"
+#include "catedu/scene/render_world.hpp"
 #include "catedu/sys/json_fields.hpp"
 #include "catedu/scene/navigation.hpp"
 #include "catedu/genobj/balance.hpp"
@@ -841,6 +843,142 @@ TEST(EditorRaycast, SkywardCameraDoesNotPlaceOrCrash)
     CHECK_FALSE(line.started);
 
     disp.destroy();
+}
+
+TEST(Buildings, EveryLookHasItsModelsAndFits)
+{
+    for (int floors : {1, 2, 3, 5, 30})
+    {
+        for (unsigned seed = 0; seed < 20; seed++)
+        {
+            const char *id =
+                seed < BUILDING_ID_COUNT ? BUILDING_IDS[seed] : "";
+            GeneratedObject object =
+                genmesh_generate_building(floors, id, seed);
+            CHECK(object.num_components < COMPONENT_COUNT);
+            for (size_t i = 0; i < object.num_components; i++)
+            {
+                const char *path = nullptr;
+                int submodel = 0;
+                const char *model = object.components[i].model;
+                CHECK(!model || find_model_source(model, &path, &submodel));
+            }
+        }
+    }
+}
+
+TEST(Buildings, WindowsLightUpAtNight)
+{
+    GeneratedObject object = genmesh_generate_building(2, "library");
+    int windows = 0;
+    for (size_t i = 0; i < object.num_components; i++)
+    {
+        windows += object.components[i].night_color.a > 0;
+    }
+    CHECK_EQ(windows, 2);
+}
+
+// Counts the props that are at least partly inside a wall. Those that lie flat
+// or hang on a wall don't count.
+static int props_in_walls(Place &place)
+{
+    int count = 0;
+    for (auto &prop : iter(place.objects))
+    {
+        const PropModel *model = find_prop_model(prop.id);
+        if (prop.type != Object::Type::prop || !model)
+        {
+            continue;
+        }
+        Rect area = {Vector2{prop.x, prop.y} + model->footprint.pos,
+                     model->footprint.siz};
+        for (auto &wall : iter(place.objects))
+        {
+            if (wall.type == Object::Type::wall &&
+                area.siz.x > 0 &&
+                rect_vs_rect(area, {wall.x, wall.y, 1, 1}))
+            {
+                count++;
+            }
+        }
+    }
+    return count;
+}
+
+TEST(Rooms, FurnitureFitsInRoomsOfEverySize)
+{
+    for (int floors = 0; floors <= 10; floors++)
+    {
+        Place place = Place::create();
+        place.interior = true;
+        build_room(&place, floors);
+        furnish_room(&place, floors);
+        CHECK_EQ(props_in_walls(place), 0);
+
+        int players = 0, props = 0;
+        for (auto &object : iter(place.objects))
+        {
+            players += object.type == Object::Type::player;
+            props += object.type == Object::Type::prop;
+        }
+        CHECK_EQ(players, 1);
+        CHECK(props >= 5);
+        place.destroy();
+    }
+
+    Dispatcher disp = generate_sample_world();
+    for (auto &place : iter(disp.world.places))
+    {
+        CHECK_EQ(props_in_walls(place), 0);
+    }
+    disp.world.destroy();
+}
+
+static Vector2 player_position(Playtest &playtest);
+
+TEST(Rooms, PlayerCanWalkToTheDoor)
+{
+    Dispatcher disp = generate_sample_world();
+    for (auto &object : iter(disp.world.first->objects))
+    {
+        if (!object.place)
+        {
+            continue;
+        }
+        World world = disp.world.clone();
+        for (auto &copy : iter(world.first->objects))
+        {
+            if (copy.x == object.x && copy.y == object.y && copy.place)
+            {
+                world.first = world.current = copy.place;
+                break;
+            }
+        }
+        Playtest playtest = Playtest::create(world);
+        Vector2 start = player_position(playtest);
+        auto path = find_path(
+            [&](Vector2i point) { return playtest.can_stand(point); },
+            {(int)roundf(start.x), (int)roundf(start.y)}, {0, -10});
+        CHECK_FALSE(path.empty());
+        playtest.destroy();
+    }
+    disp.world.destroy();
+}
+
+TEST(Rooms, OnlyTheWallInFrontOfTheCameraIsLow)
+{
+    Place place = Place::create();
+    place.interior = true;
+    build_room(&place, 1);
+    Object north = {Object::Type::wall, 0, 0, -5};
+    Object south = {Object::Type::wall, 0, 0, -12};
+    CHECK(Room::find(place, true).wall_look(north) == WallLook::indoor_low);
+    CHECK(Room::find(place, true).wall_look(south) == WallLook::indoor);
+    // Exports have whole walls.
+    CHECK(Room::find(place).wall_look(north) == WallLook::indoor);
+    place.interior = false;
+    CHECK(Room::find(place, true).wall_look(north) == WallLook::outdoor);
+    place.destroy();
 }
 
 TEST(Camera, LooksAtAPointFromEverySide)

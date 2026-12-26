@@ -70,7 +70,8 @@ Programmatic export is available via `export_world_gltf` in
   `merge_object_meshes` is enabled, an object's box primitives are grouped by
   material and merged into a single mesh node per color/material. Textures are
   embedded as PNGs. The glass of lamps is a separate mesh with an emissive
-  material, which glows at any time of day. The ball of a globe is a separate
+  material, which glows at any time of day. Windows light up at night in the
+  editor, but the file only has their color by day. The ball of a globe is a separate
   `globe_ball` node, which can be spun around its local Y axis, and the drawing
   on a blackboard is a separate `blackboard_drawing` node. The beam of a balance
   and the atoms on a molecule board are `balance_idle` and `molecules_idle`. Object colors become `baseColorFactor`, converted from sRGB

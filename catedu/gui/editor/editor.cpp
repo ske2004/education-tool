@@ -733,6 +733,26 @@ static void show_selection_toolbar(UiPass &user, GuiEditor &editor)
         input(user, "selected_id_input", obj->id, sizeof(obj->id));
     }
 
+    if (obj->type == Object::Type::building)
+    {
+        // Goes through the looks that have a name, and then back to a plain one.
+        size_t style = 0;
+        while (style < BUILDING_ID_COUNT &&
+               strcmp(obj->id, BUILDING_IDS[style]) != 0)
+        {
+            style++;
+        }
+        snprintf(text, sizeof(text), "Style: %s",
+                 style < BUILDING_ID_COUNT ? BUILDING_IDS[style] : "house");
+        if (button(user, text))
+        {
+            size_t next = (style + 1) % (BUILDING_ID_COUNT + 1);
+            strcpy(obj->id,
+                   next < BUILDING_ID_COUNT ? BUILDING_IDS[next] : "");
+            disp.dirty = true;
+        }
+    }
+
     if (obj->type == Object::Type::building ||
         obj->type == Object::Type::castle)
     {

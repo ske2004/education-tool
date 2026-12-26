@@ -90,7 +90,8 @@ Matrix4 place_object_matrix(const Object &object)
 }
 
 void emit_place_object(GenSink sink, const GenResources &resources,
-                       const Object &object, Matrix4 matrix)
+                       const Object &object, Matrix4 matrix,
+                       const Room &room)
 {
     if (object.type == Object::Type::prop)
     {
@@ -107,14 +108,15 @@ void emit_place_object(GenSink sink, const GenResources &resources,
         mesh = genmesh_generate_road();
         break;
     case Object::Type::building:
-        mesh = genmesh_generate_building(object.floors);
+        mesh = genmesh_generate_building(object.floors, object.id,
+                                         object.look);
         break;
     case Object::Type::player:
         mesh = genmesh_generate_player(pose);
         matrix *= character_matrix(object.motion);
         break;
     case Object::Type::wall:
-        mesh = genmesh_generate_wall();
+        mesh = genmesh_generate_wall(room.wall_look(object));
         break;
     case Object::Type::tree:
         mesh = genmesh_generate_tree();
@@ -154,7 +156,7 @@ void emit_place_ground(GenSink sink, const GenResources &resources,
 {
     if (place.interior)
     {
-        genobj_emit_object(sink, resources, genmesh_generate_ground(true));
+        emit_room(sink, resources, place);
     }
     else
     {
@@ -181,6 +183,8 @@ void render_place(Place &place, Renderer &renderer, ResourceSpec &resources,
     GenRenderSink render = {&renderer, time_of_day};
     // The sun is above, which would leave the front too dark to see well.
     GenRenderSink render_closeup = {&renderer, time_of_day, 0.6f};
+    render.indoors = render_closeup.indoors = place.interior;
+    Room room = Room::find(place, true);
 
     for (auto &object : iter(place.objects))
     {
@@ -201,7 +205,7 @@ void render_place(Place &place, Renderer &renderer, ResourceSpec &resources,
         }
         GenRenderSink &sink = &object == closeup ? render_closeup : render;
         emit_place_object(sink.sink(), gen_resources, object,
-                          place_object_matrix(object));
+                          place_object_matrix(object), room);
     }
 
     if (!place.interior)
