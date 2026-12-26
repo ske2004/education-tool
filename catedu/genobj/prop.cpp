@@ -43,7 +43,8 @@ const PropModel PROP_MODELS[] = {
     {"candle_stand", 0, "candle_stand_glow", nullptr,
      {-0.2f, -0.2f, 0.4f, 0.4f}},
     {"lectern", 0, nullptr, nullptr, {-0.33f, -0.24f, 0.66f, 0.48f}},
-    {"pea_plants", 0, nullptr, nullptr, {-0.46f, -0.21f, 0.92f, 0.42f}},
+    {"pea_plants", 0, nullptr, nullptr, {-0.46f, -0.21f, 0.92f, 0.42f},
+     "pea_plants_idle"},
     {"stained_glass", 0, "stained_glass_glow"},
     {"globe", 0, nullptr, "globe_ball", {-0.27f, -0.27f, 0.54f, 0.54f}},
 };

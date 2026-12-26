@@ -738,13 +738,50 @@ def bond(b):
     b.tube((-0.5, 0, 0), (0.5, 0, 0), 0.07, "tint", sides=8)
 
 
-# What the engine builds puzzles from, see balance.cpp and molecules.cpp in
-# catedu/genobj.
+def pea_board_empty(b):
+    # A slate that stands in the soil of the pea plants
+    b.box((0, 0.885, 0), (0.88, 0.69, 0.03), "metal_dark", bevel=0)
+    for y in (0.53, 1.24):
+        b.box((0, y, 0), (0.96, 0.04, 0.05), "wood")
+    for x in (-0.455, 0.455):
+        b.box((x, 0.76, 0), (0.05, 1.0, 0.05), "wood")
+
+
+def pea_board(b):
+    # With a square for the children of two plants, see peas.cpp
+    pea_board_empty(b)
+    for y, color in ((0.95, "white"), (0.75, "metal")):
+        b.box((0.11, y, -0.016), (0.54, 0.008, 0.006), color, bevel=0)
+    for x, color in ((-0.165, "white"), (0.1, "metal")):
+        b.box((x, 0.75, -0.016), (0.008, 0.4, 0.006), color, bevel=0)
+
+
+def pea_flower(b):
+    # Faces -Z, and is about 1 in radius
+    for side in SIDES:
+        b.ball((side * 0.42, 0.25, 0), (0.62, 0.66, 0.2), "tint", detail=3)
+    # A bit darker than the petals behind it
+    b.ball((0, -0.25, -0.2), (0.38, 0.5, 0.3), "stone_light", detail=3)
+
+
+def pea_flower_leaf(b):
+    # Apart from the flower, whose color would change it too
+    for side in SIDES:
+        b.ball((side * 0.22, -0.72, 0), (0.32, 0.2, 0.2), "leaf_light", detail=2)
+    b.tube((0, -0.7, 0), (0, -1.05, 0), 0.08, "leaf_light", sides=6)
+
+
+# What the engine builds puzzles from, see balance.cpp, molecules.cpp and peas.cpp
+# in catedu/genobj.
 PUZZLE_PARTS = {
     "balance_beam": balance_beam,
     "balance_weight": balance_weight,
     "atom": atom,
     "bond": bond,
+    "pea_board": pea_board,
+    "pea_board_empty": pea_board_empty,
+    "pea_flower": pea_flower,
+    "pea_flower_leaf": pea_flower_leaf,
 }
 
 
@@ -1590,9 +1627,13 @@ def lectern(b):
 
 
 def pea_plants(b):
-    # The plants that Gregor Mendel bred: some with purple flowers, some white
     b.box((0, 0.14, 0), (0.92, 0.28, 0.42), "wood")
     b.box((0, 0.27, 0), (0.84, 0.04, 0.34), "soil", bevel=0)
+
+
+def pea_plants_idle(b):
+    # What puzzles replace: the plants that Gregor Mendel bred, some with purple
+    # flowers and some with white ones
     for i in range(4):
         x = -0.33 + i * 0.22
         tall = 1.0 if i != 2 else 0.62  # Mendel compared tall and short ones too.
@@ -1699,6 +1740,7 @@ MODELS = {
     "candle_stand_glow": candle_stand_glow,
     "lectern": lectern,
     "pea_plants": pea_plants,
+    "pea_plants_idle": pea_plants_idle,
     "stained_glass": stained_glass,
     "stained_glass_glow": stained_glass_pane,
     **BUILDING_PARTS,

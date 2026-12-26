@@ -7,6 +7,7 @@
 #include "catedu/scene/inventory.hpp"
 #include "catedu/scene/math_lesson.hpp"
 #include "catedu/scene/molecule_puzzle.hpp"
+#include "catedu/scene/pea_puzzle.hpp"
 #include "catedu/ui/user.hpp"
 #include <catedu/sys/input.hpp>
 #include <set>
@@ -57,7 +58,7 @@ struct BoardCloseup
     MathLesson lesson;
 };
 
-// The player solving puzzles at a balance or a molecule board
+// The player solving puzzles at a balance, a molecule board or pea plants
 struct PuzzleCloseup
 {
     // Null when the player isn't at one.
@@ -65,8 +66,10 @@ struct PuzzleCloseup
     // Only the one that belongs to the object is used.
     BalancePuzzle balance;
     MoleculePuzzle molecules;
+    PeaPuzzle peas;
 
-    bool at_balance() const;
+    // Whether the player is at a prop with this ID
+    bool at(const char *id) const;
 };
 
 struct Playtest
@@ -128,6 +131,7 @@ struct Playtest
     void advance_puzzle(int steps);
     void show_balance(UiPass &user, Input &input, EditorCamera &camera);
     void show_molecules(UiPass &user, Input &input, EditorCamera &camera);
+    void show_peas(UiPass &user, Input &input, EditorCamera &camera);
     // Makes the parts that a lesson or a puzzle puts on the closeup object.
     // Returns false when it keeps its idle part.
     bool closeup_parts(GeneratedObject &parts) const;

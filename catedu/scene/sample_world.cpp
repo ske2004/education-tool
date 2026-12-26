@@ -298,7 +298,7 @@ Dispatcher generate_sample_world()
     ScriptNode *monastery_event = script->create_place_event(monastery_interior);
     ScriptNode *monastery_say = script->append_node(ScriptNode::Type::say, monastery_event);
     strcpy(monastery_say->say,
-        "Before the printing press, monks copied books by hand, and a big one could take a year or more. Look at the peas, then talk to the Abbot!");
+        "Before the printing press, monks copied books by hand, and a big one could take a year or more. Talk to the Abbot, then try the pea plants!");
 
     disp.dirty = true;
     return disp;

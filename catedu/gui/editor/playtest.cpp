@@ -3,6 +3,7 @@
 #include "catedu/genobj/balance.hpp"
 #include "catedu/genobj/chalk.hpp"
 #include "catedu/genobj/molecules.hpp"
+#include "catedu/genobj/peas.hpp"
 #include "catedu/genobj/prop.hpp"
 #include "catedu/gui/transition/transition.hpp"
 #include "catedu/scene/navigation.hpp"
@@ -537,7 +538,7 @@ void Playtest::step(Input &input, GuiTransition &transition)
                                  "Priest: Do you hear the bells? A big bell vibrates slowly, so it rings low. A small one vibrates fast, so it rings high!");
                     } else if (strcmp(id, "Abbot") == 0) {
                         snprintf(this->interaction_node.say, sizeof(this->interaction_node.say),
-                                 "Abbot: Gregor Mendel lived in a monastery in Brno. He grew thousands of pea plants, and found out how parents pass on traits like the color of a flower!");
+                                 "Abbot: Gregor Mendel lived in a monastery in Brno. He grew thousands of pea plants, and found out how parents pass on traits like the color of a flower. Try it with the peas!");
                     } else {
                         snprintf(this->interaction_node.say, sizeof(this->interaction_node.say),
                                  "%s: Hello traveler! Explore the buildings to learn more.", id);
@@ -631,6 +632,7 @@ static const char *prop_hint(const char *id)
         {"blackboard", "Start a math lesson"},
         {"balance", "Solve balance puzzles"},
         {"molecules", "Build molecules"},
+        {"pea_plants", "Cross pea plants"},
     };
     for (auto &hint : HINTS)
     {
@@ -697,9 +699,11 @@ bool Playtest::closeup_parts(GeneratedObject &parts) const
 {
     if (puzzle_closeup.object)
     {
-        parts = puzzle_closeup.at_balance()
+        parts = puzzle_closeup.at("balance")
                     ? genmesh_generate_balance(puzzle_closeup.balance)
-                    : genmesh_generate_molecules(puzzle_closeup.molecules);
+                : puzzle_closeup.at("molecules")
+                    ? genmesh_generate_molecules(puzzle_closeup.molecules)
+                    : genmesh_generate_peas(puzzle_closeup.peas);
         return true;
     }
 
@@ -887,16 +891,17 @@ void Playtest::show_board(UiPass &user, Input &input, EditorCamera &camera)
     }
 }
 
-bool PuzzleCloseup::at_balance() const
+bool PuzzleCloseup::at(const char *id) const
 {
-    return strcmp(object->id, "balance") == 0;
+    return strcmp(object->id, id) == 0;
 }
 
 void Playtest::look_at_puzzle(Object *object)
 {
     this->puzzle_closeup = {object,
                             BalancePuzzle::create(std::random_device{}()),
-                            MoleculePuzzle::create()};
+                            MoleculePuzzle::create(),
+                            PeaPuzzle::create(std::random_device{}())};
 }
 
 void Playtest::advance_puzzle(int steps)
@@ -905,6 +910,7 @@ void Playtest::advance_puzzle(int steps)
     {
         this->puzzle_closeup.balance.advance(1.0f / STEPS_PER_SECOND);
         this->puzzle_closeup.molecules.advance(1.0f / STEPS_PER_SECOND);
+        this->puzzle_closeup.peas.advance(1.0f / STEPS_PER_SECOND);
     }
 }
 
@@ -1138,6 +1144,122 @@ void Playtest::show_molecules(UiPass &user, Input &input, EditorCamera &camera)
     if (picked >= 0)
     {
         puzzle.add((AtomKind)picked);
+    }
+
+    if (leave)
+    {
+        this->puzzle_closeup = {};
+    }
+}
+
+// By how many of the two genes are purple
+static const char *const PEA_GENES[] = {"White + white", "Purple + white",
+                                        "Purple + purple"};
+
+static void describe_peas(const PeaPuzzle &puzzle, char *text, size_t size)
+{
+    int purple = puzzle.purple_children();
+    if (puzzle.stage == PeaPuzzle::Stage::example)
+        snprintf(text, size,
+                 "The dots are genes. A child gets one from each parent, and a "
+                 "purple gene hides a white one.");
+    else if (puzzle.stage == PeaPuzzle::Stage::finished)
+        snprintf(text, size, "%s You solved them all, and %d of %d on the first try.",
+                 puzzle.first_tries == PEA_PUZZLES ? "Perfect!" : "Well done!",
+                 puzzle.first_tries, PEA_PUZZLES);
+    else if (puzzle.about_parent() && puzzle.solved)
+        snprintf(text, size,
+                 purple == 0   ? "Right! Without any purple genes, all of them "
+                                 "are white."
+                 : purple == 4 ? "Right! It gives every child a purple gene, so "
+                                 "none are white."
+                               : "Right! A white child needs a white gene from "
+                                 "both of its parents.");
+    else if (puzzle.about_parent() && puzzle.wrong)
+        snprintf(text, size,
+                 "Not that one. Count the white children: each got a white gene "
+                 "from both parents.");
+    else if (puzzle.about_parent())
+        snprintf(text, size,
+                 "Now you see the children. Which genes does the parent on the "
+                 "left have?");
+    else if (puzzle.solved)
+        snprintf(text, size,
+                 purple == 0   ? "None! White flowers have no purple genes to "
+                                 "pass on."
+                 : purple == 2 ? "Two! The other two got a white gene from both "
+                                 "parents."
+                 : purple == 3 ? "Three! Mendel grew many of these: 705 were "
+                                 "purple and 224 white, about 3 to 1."
+                               : "All four! One parent gives every child a "
+                                 "purple gene.");
+    else if (puzzle.wrong)
+        snprintf(text, size,
+                 "Not quite. Look at the genes of each child: one purple gene is "
+                 "enough for a purple flower.");
+    else
+        snprintf(text, size,
+                 "How many of the four children will have purple flowers?");
+}
+
+void Playtest::show_peas(UiPass &user, Input &input, EditorCamera &camera)
+{
+    PeaPuzzle &puzzle = this->puzzle_closeup.peas;
+    look_at_front(camera, *this->puzzle_closeup.object,
+                  world.current->interior);
+
+    bool finished = puzzle.stage == PeaPuzzle::Stage::finished;
+    bool leave = input.k[SAPP_KEYCODE_ESCAPE].pressed ||
+                 (finished && walks_away(input));
+    bool next = input.k[SAPP_KEYCODE_E].pressed ||
+                input.k[SAPP_KEYCODE_ENTER].pressed;
+
+    char title[64] = "Pea plants";
+    if (puzzle.stage == PeaPuzzle::Stage::puzzle)
+        snprintf(title, sizeof(title), "Pea plants: puzzle %d of %d",
+                 puzzle.number + 1, PEA_PUZZLES);
+    char text[256];
+    describe_peas(puzzle, text, sizeof(text));
+
+    int picked = -1;
+    auto choices = [&] {
+        for (int i = 0; !puzzle.solved && i < puzzle.choice_count(); i++)
+        {
+            bool wrong = puzzle.wrong & (1u << i);
+            char number[16];
+            snprintf(number, sizeof(number), "%d", i);
+            if (puzzle.about_parent()
+                    ? button(user, PEA_GENES[i],
+                             wrong ? Vector4{1, 0.7, 0.7, 1}
+                                   : Vector4{1, 1, 1, 1})
+                    : answer_button(user, number, wrong))
+            {
+                picked = i;
+            }
+        }
+    };
+    puzzle_window(user, title, text, choices, [&] {
+        if (finished)
+        {
+            if (button(user, "Play again", GREEN_BUTTON) || next)
+            {
+                puzzle = PeaPuzzle::create(std::random_device{}());
+            }
+        }
+        else if (puzzle.solved && puzzle.bloom >= 1 &&
+                 (button(user,
+                         puzzle.stage == PeaPuzzle::Stage::example ? "Try it"
+                                                                   : "Next",
+                         GREEN_BUTTON) ||
+                  next))
+        {
+            puzzle.next();
+        }
+        leave |= button(user, "Step back");
+    });
+    if (picked >= 0)
+    {
+        puzzle.pick(picked);
     }
 
     if (leave)
@@ -1532,13 +1654,17 @@ void Playtest::update(UiPass &user, Input &input, EditorCamera &camera,
     if (this->puzzle_closeup.object)
     {
         advance_puzzle(steps);
-        if (this->puzzle_closeup.at_balance())
+        if (this->puzzle_closeup.at("balance"))
         {
             show_balance(user, input, camera);
         }
-        else
+        else if (this->puzzle_closeup.at("molecules"))
         {
             show_molecules(user, input, camera);
+        }
+        else
+        {
+            show_peas(user, input, camera);
         }
         return;
     }

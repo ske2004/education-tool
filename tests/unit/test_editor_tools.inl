@@ -13,6 +13,7 @@
 #include "catedu/genobj/balance.hpp"
 #include "catedu/genobj/chalk.hpp"
 #include "catedu/genobj/molecules.hpp"
+#include "catedu/genobj/peas.hpp"
 #include "catedu/genobj/prop.hpp"
 #include "catedu/genobj/render.hpp"
 #include "catedu/resources/resources.hpp"
@@ -2318,9 +2319,108 @@ TEST(MoleculePuzzle, BuildsOnlyWithTheRightAtoms)
     CHECK_EQ(puzzle.first_tries, MOLECULE_COUNT - 2);
 }
 
+TEST(PeaPuzzle, ChildrenFollowMendelsLaws)
+{
+    // From two white genes to two purple ones, for both parents
+    const int expected[3][3] = {{0, 2, 4}, {2, 3, 4}, {4, 4, 4}};
+    for (int left = 0; left < 3; left++)
+    {
+        for (int top = 0; top < 3; top++)
+        {
+            CHECK_EQ(count_purple_children(left, top), expected[left][top]);
+        }
+    }
+}
+
+TEST(PeaPuzzle, HasOneAnswerAndCanBeFinished)
+{
+    for (unsigned seed = 0; seed < 500; seed++)
+    {
+        PeaPuzzle puzzle = PeaPuzzle::create(seed);
+        puzzle.next();
+        int last_left = -1, last_top = -1;
+        for (int i = 0; i < PEA_PUZZLES; i++)
+        {
+            CHECK_EQ(puzzle.number, i);
+            CHECK_EQ(puzzle.about_parent(), i >= PEA_PREDICTIONS);
+            CHECK(puzzle.left != last_left || puzzle.top != last_top);
+            last_left = puzzle.left;
+            last_top = puzzle.top;
+            puzzle.next(); // Does nothing until it's solved
+            CHECK_EQ(puzzle.number, i);
+
+            if (puzzle.about_parent())
+            {
+                // Only one kind of parent gives these children.
+                int parents = 0;
+                for (int left = 0; left < 3; left++)
+                {
+                    parents += count_purple_children(left, puzzle.top) ==
+                               puzzle.purple_children();
+                }
+                CHECK_EQ(parents, 1);
+            }
+
+            // Every other one gets a wrong answer first.
+            int answer = puzzle.answer();
+            if (i % 2)
+            {
+                puzzle.pick((answer + 1) % puzzle.choice_count());
+                CHECK_FALSE(puzzle.solved);
+            }
+            puzzle.pick(answer);
+            CHECK(puzzle.solved);
+            puzzle.advance(5);
+            CHECK(puzzle.bloom == 1);
+            puzzle.next();
+        }
+        CHECK(puzzle.stage == PeaPuzzle::Stage::finished);
+        CHECK_EQ(puzzle.first_tries, 3);
+        puzzle.next();
+        CHECK(puzzle.stage == PeaPuzzle::Stage::finished);
+    }
+}
+
+TEST(PeaPuzzle, SlateHidesTheAnswer)
+{
+    auto count = [](const PeaPuzzle &puzzle, const char *model) {
+        GeneratedObject parts = genmesh_generate_peas(puzzle);
+        int result = 0;
+        for (size_t i = 0; i < parts.num_components; i++)
+        {
+            const char *name = parts.components[i].model;
+            result += name && strcmp(name, model) == 0;
+        }
+        return result;
+    };
+
+    PeaPuzzle puzzle = PeaPuzzle::create(1);
+    puzzle.next();
+    CHECK_EQ(count(puzzle, "pea_flower"), 2);
+    CHECK_EQ(count(puzzle, "atom"), 4);
+    // A wrong answer shows the genes of the children, but not their flowers.
+    puzzle.pick(0);
+    CHECK_EQ(count(puzzle, "pea_flower"), 2);
+    CHECK_EQ(count(puzzle, "atom"), 12);
+    puzzle.pick(puzzle.answer());
+    puzzle.advance(5);
+    CHECK_EQ(count(puzzle, "pea_flower"), 6);
+
+    while (!puzzle.about_parent())
+    {
+        puzzle.pick(puzzle.answer());
+        puzzle.next();
+    }
+    CHECK_EQ(count(puzzle, "pea_flower"), 5);
+    CHECK_EQ(count(puzzle, "atom"), 2);
+    puzzle.pick(puzzle.answer());
+    CHECK_EQ(count(puzzle, "pea_flower"), 6);
+    CHECK_EQ(count(puzzle, "atom"), 12);
+}
+
 TEST(Playtest, PuzzlesOpenAtTheirProps)
 {
-    for (const char *id : {"balance", "molecules"})
+    for (const char *id : {"balance", "molecules", "pea_plants"})
     {
         World world = World::create();
         world.first->place_object({Object::Type::player, 0, 0, 0});
@@ -2336,19 +2436,19 @@ TEST(Playtest, PuzzlesOpenAtTheirProps)
         playtest.simulate(input, transition, 1);
         REQUIRE_TRUE(playtest.closeup_object() != nullptr);
         CHECK_STREQ(playtest.closeup_object()->id, id);
-        CHECK_EQ(playtest.puzzle_closeup.at_balance(),
-                 strcmp(id, "balance") == 0);
+        CHECK(playtest.puzzle_closeup.at(id));
         GeneratedObject parts = {};
         CHECK(playtest.closeup_parts(parts));
         playtest.destroy();
     }
 }
 
-TEST(Playtest, EverythingInTheSchoolCanBeUsed)
+TEST(Playtest, EverythingToLearnFromCanBeUsed)
 {
     Dispatcher disp = generate_sample_world();
     int used = 0;
-    for (const char *id : {"blackboard", "globe", "balance", "molecules"})
+    for (const char *id : {"blackboard", "globe", "balance", "molecules",
+                           "pea_plants"})
     {
         World world = disp.world.clone();
         Object *prop = nullptr;
@@ -2382,6 +2482,6 @@ TEST(Playtest, EverythingInTheSchoolCanBeUsed)
         used++;
         playtest.destroy();
     }
-    CHECK_EQ(used, 4);
+    CHECK_EQ(used, 5);
     disp.destroy();
 }
