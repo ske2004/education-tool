@@ -850,7 +850,34 @@ def sunflower_head(b):
 
 # What the engine builds puzzles from, see balance.cpp, molecules.cpp and peas.cpp
 # in catedu/genobj.
+def potion_juice(b):
+    b.tube((0, -0.06, 0), (0, 0.008, 0), 0.385, "tint", sides=24)
+
+
+def potion_glass(b):
+    # A test tube with a cork. It's open in the middle, where the juice shows.
+    b.tube((0, 0.27, 0), (0, 0.29, 0), 0.066, "white", sides=16)
+    b.tube((0, 0.27, 0), (0, 0.35, 0), 0.045, "wood", end_radius=0.054, sides=14)
+    b.tube((0, -0.025, 0), (0, 0, 0), 0.04, "brass", end_radius=0.066, sides=16)
+
+
+def potion_glass_juice(b):
+    b.tube((0, 0, 0), (0, 0.27, 0), 0.056, "tint", sides=16)
+
+
+def potion_star(b):
+    # Points down at the glass under it
+    points = [(math.sin(math.tau * i / 10) * r, 0.1 + math.cos(math.tau * i / 10) * r)
+              for i in range(10) for r in [0.1 if i % 2 == 0 else 0.045]]  # fmt: skip
+    for i in range(0, 10, 2):
+        b.prism_front([(0, 0.1), points[i - 1], points[i], points[i + 1]], (-0.02, 0.02), "petal_center")
+
+
 PUZZLE_PARTS = {
+    "potion_juice": potion_juice,
+    "potion_glass": potion_glass,
+    "potion_glass_juice": potion_glass_juice,
+    "potion_star": potion_star,
     "balance_beam": balance_beam,
     "balance_weight": balance_weight,
     "atom": atom,
@@ -2142,13 +2169,17 @@ def cauldron(b):
         [(0, 0.16), (0.26, 0.19), (0.45, 0.38), (0.48, 0.55), (0.4, 0.74), (0.46, 0.8), (0.46, 0.84), (0.39, 0.85), (0, 0.8)],
         "ink", sides=20,
     )  # fmt: skip
-    b.tube((0, 0.78, 0), (0, 0.84, 0), 0.38, "red_cabbage", sides=20)
+
+
+def cauldron_idle(b):
+    # What puzzles replace: the juice, its bubbles and the ladle
     b.tube((0.1, 0.8, 0.05), (0.4, 1.35, -0.12), 0.025, "wood", sides=8)
+    b.tube((0, 0.78, 0), (0, 0.84, 0), 0.38, "red_cabbage", sides=20)
+    for x, z, size in ((-0.15, 0.1, 0.08), (0.1, -0.17, 0.06), (-0.05, -0.12, 0.05), (0.2, 0.14, 0.07), (-0.24, -0.08, 0.04)):
+        b.ball((x, 0.85, z), (size, size * 0.8, size), "purple", detail=2)
 
 
 def cauldron_glow(b):
-    for x, z, size in ((-0.15, 0.1, 0.08), (0.1, -0.17, 0.06), (-0.05, -0.12, 0.05), (0.2, 0.14, 0.07), (-0.24, -0.08, 0.04)):
-        b.ball((x, 0.85, z), (size, size * 0.8, size), "purple", detail=2)
     for i in range(3):
         turn = math.tau * (i + 0.5) / 3
         b.tube((math.sin(turn) * 0.1, 0.08, math.cos(turn) * 0.1), (math.sin(turn) * 0.12, 0.26, math.cos(turn) * 0.12),
@@ -2217,7 +2248,7 @@ BRNO_PROPS = {
     part.__name__: part
     for part in (
         brno_clock, brno_clock_glow, parnas_fountain, market_stall, tram, tram_glow,
-        tram_rails, cobbles, brno_dragon, brno_wheel, cauldron, cauldron_glow,
+        tram_rails, cobbles, brno_dragon, brno_wheel, cauldron, cauldron_glow, cauldron_idle,
         potion_shelf, floating_candles, floating_candles_glow, broomstick, owl,
     )
 }  # fmt: skip

@@ -396,7 +396,7 @@ Dispatcher generate_sample_world()
     ScriptNode *potion_event = script->create_place_event(apothecary_interior);
     ScriptNode *potion_say = script->append_node(ScriptNode::Type::say, potion_event);
     strcpy(potion_say->say,
-        "It smells of cabbage in here! The cauldron is full of a potion that changes its color. Look inside, then ask the Potion Master how it works.");
+        "It smells of cabbage in here! The cauldron is full of a potion that changes its color. Ask the Potion Master how it works, then mix some yourself!");
 
     // School enter event: how to look around the classroom
     ScriptNode *school_event = script->create_place_event(school_interior);

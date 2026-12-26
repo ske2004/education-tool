@@ -5,6 +5,7 @@
 #include "catedu/genobj/chalk.hpp"
 #include "catedu/genobj/molecules.hpp"
 #include "catedu/genobj/peas.hpp"
+#include "catedu/genobj/potion.hpp"
 #include "catedu/genobj/prop.hpp"
 #include "catedu/gui/transition/transition.hpp"
 #include "catedu/scene/navigation.hpp"
@@ -734,10 +735,6 @@ const char *prop_fact(const char *id)
          "In 1636 a wheelwright bet that he could cut down a tree, make this "
          "wheel and roll it to Brno from Lednice, about 50 km away, in one "
          "day. He won!"},
-        {"cauldron",
-         "Purple cabbage juice! An acid like lemon turns it pink, and a base "
-         "like baking soda turns it blue-green. Its color tells you what you "
-         "mixed in."},
         {"broomstick",
          "It floats! Gravity pulls it down, so something has to push it up "
          "just as hard. When two forces are balanced, things stay where they "
@@ -779,7 +776,7 @@ static const char *prop_hint(const char *id)
         {"tram", "Look at the tram"},
         {"brno_dragon", "Look at the dragon"},
         {"brno_wheel", "Look at the wheel"},
-        {"cauldron", "Look into the cauldron"},
+        {"cauldron", "Mix a potion"},
         {"broomstick", "Look at the broomstick"},
         {"owl", "Look at the owl"},
     };
@@ -885,6 +882,8 @@ bool Playtest::closeup_parts(GeneratedObject &parts) const
                     ? genmesh_generate_balance(puzzle_closeup.balance)
                 : puzzle_closeup.at("molecules")
                     ? genmesh_generate_molecules(puzzle_closeup.molecules)
+                : puzzle_closeup.at("cauldron")
+                    ? genmesh_generate_potion(puzzle_closeup.potion)
                     : genmesh_generate_peas(puzzle_closeup.peas);
         return true;
     }
@@ -1084,7 +1083,8 @@ void Playtest::look_at_puzzle(Object *object)
     this->puzzle_closeup = {object,
                             BalancePuzzle::create(std::random_device{}()),
                             MoleculePuzzle::create(),
-                            PeaPuzzle::create(std::random_device{}())};
+                            PeaPuzzle::create(std::random_device{}()),
+                            PotionPuzzle::create(std::random_device{}())};
 }
 
 void Playtest::advance_puzzle(int steps)
@@ -1094,6 +1094,7 @@ void Playtest::advance_puzzle(int steps)
         this->puzzle_closeup.balance.advance(1.0f / STEPS_PER_SECOND);
         this->puzzle_closeup.molecules.advance(1.0f / STEPS_PER_SECOND);
         this->puzzle_closeup.peas.advance(1.0f / STEPS_PER_SECOND);
+        this->puzzle_closeup.potion.advance(1.0f / STEPS_PER_SECOND);
     }
 }
 
@@ -1448,6 +1449,162 @@ void Playtest::show_peas(UiPass &user, Input &input, EditorCamera &camera)
     if (leave)
     {
         this->puzzle_closeup = {};
+    }
+}
+
+// From the most acid to the most basic
+static const char *const POTION_NAMES[POTION_COLORS] = {
+    "pink", "magenta", "purple", "blue", "green"};
+static const char *const MYSTERY_KINDS[] = {"Acid", "Neutral", "Base"};
+
+static void describe_potion(const PotionPuzzle &puzzle, char *text, size_t size)
+{
+    const char *target = POTION_NAMES[puzzle.target + POTION_REACH];
+    int spare = puzzle.spoons - puzzle.needed;
+    if (puzzle.stage == PotionPuzzle::Stage::example)
+        snprintf(text, size,
+                 "This is red cabbage juice. Acids like lemon turn it pink, and "
+                 "bases like baking soda turn it blue and green.");
+    else if (puzzle.stage == PotionPuzzle::Stage::finished)
+        snprintf(text, size,
+                 "%s %d of %d without a mistake. You get a bottle of your "
+                 "color-changing potion!",
+                 puzzle.perfect == POTION_PUZZLES ? "Perfect!" : "Well done!",
+                 puzzle.perfect, POTION_PUZZLES);
+    else if (puzzle.about_mystery() && puzzle.solved)
+        snprintf(text, size,
+                 puzzle.answer() == 0   ? "Right! %s is an acid, so the potion "
+                                          "turned pink. Acids often taste sour."
+                 : puzzle.answer() == 2 ? "Right! %s is a base. Many things that "
+                                          "clean well are bases."
+                                        : "Right! %s is neutral. It's neither an "
+                                          "acid nor a base, so nothing changed.",
+                 puzzle.mystery.name);
+    else if (puzzle.about_mystery() && puzzle.wrong)
+        snprintf(text, size,
+                 "Not quite. It was purple before. Acids move the color to pink, "
+                 "and bases to blue and green.");
+    else if (puzzle.about_mystery())
+        snprintf(text, size,
+                 "%s was poured into purple potion. Look at the color now: what "
+                 "is it?",
+                 puzzle.mystery.name);
+    else if (puzzle.solved && spare > 0)
+        snprintf(text, size,
+                 "It's %s! You used %d spoons, but %d would be enough.", target,
+                 puzzle.spoons, puzzle.needed);
+    else if (puzzle.solved)
+        snprintf(text, size,
+                 puzzle.number == 0   ? "It's %s, with as few spoons as possible!"
+                 : puzzle.number == 2 ? "It's %s again! The acid and the base "
+                                        "canceled out, and the foam was a gas "
+                                        "they made: carbon dioxide."
+                                      : "It's %s! First you canceled out what was "
+                                        "in it, and then you went on to the "
+                                        "other side.",
+                 target);
+    else if (puzzle.spoons > 0 && puzzle.level == puzzle.last_level)
+        snprintf(text, size,
+                 "It can't change any further that way. Try the other one to make "
+                 "it %s.",
+                 target);
+    else if (puzzle.spoons > 0 && puzzle.fizzes())
+        snprintf(text, size,
+                 "It fizzes! An acid and a base cancel each other out. Go on until "
+                 "it's %s.",
+                 target);
+    else
+        snprintf(text, size,
+                 "Make the potion %s, like the glass under the star. Use as few "
+                 "spoons as you can.",
+                 target);
+}
+
+void Playtest::show_potion(UiPass &user, Input &input, EditorCamera &camera)
+{
+    PotionPuzzle &puzzle = this->puzzle_closeup.potion;
+    look_at_front(camera, *this->puzzle_closeup.object,
+                  world.current->interior, {0, 1.65f, -1.95f}, -20);
+
+    bool finished = puzzle.stage == PotionPuzzle::Stage::finished;
+    bool leave = input.k[SAPP_KEYCODE_ESCAPE].pressed ||
+                 (finished && walks_away(input));
+    bool next = input.k[SAPP_KEYCODE_E].pressed ||
+                input.k[SAPP_KEYCODE_ENTER].pressed;
+
+    char title[64] = "Color-changing potion";
+    if (puzzle.stage == PotionPuzzle::Stage::puzzle)
+        snprintf(title, sizeof(title), "Color-changing potion: puzzle %d of %d",
+                 puzzle.number + 1, POTION_PUZZLES);
+    char text[256];
+    describe_potion(puzzle, text, sizeof(text));
+
+    int spoon = 0, picked = -1;
+    auto choices = [&] {
+        if (puzzle.solved)
+        {
+            return;
+        }
+        if (!puzzle.about_mystery())
+        {
+            spoon -= button(user, "Lemon juice", {1, 0.95, 0.6, 1});
+            spoon += button(user, "Baking soda", {0.75, 0.9, 1, 1});
+            return;
+        }
+        for (int i = 0; i < 3; i++)
+        {
+            if (button(user, MYSTERY_KINDS[i],
+                       puzzle.wrong & (1u << i) ? Vector4{1, 0.7, 0.7, 1}
+                                                : Vector4{1, 1, 1, 1}))
+            {
+                picked = i;
+            }
+        }
+    };
+    puzzle_window(user, title, text, choices, [&] {
+        if (finished)
+        {
+            if (button(user, "Play again", GREEN_BUTTON) || next)
+            {
+                puzzle = PotionPuzzle::create(std::random_device{}());
+            }
+        }
+        else if (puzzle.solved && puzzle.mixing >= 1 &&
+                 (button(user,
+                         puzzle.stage == PotionPuzzle::Stage::example
+                             ? "Try it"
+                             : "Next",
+                         GREEN_BUTTON) ||
+                  next))
+        {
+            next_potion();
+        }
+        leave |= button(user, "Step back");
+    });
+    if (spoon)
+    {
+        puzzle.add(spoon);
+    }
+    if (picked >= 0)
+    {
+        puzzle.pick(picked);
+    }
+
+    if (leave)
+    {
+        this->puzzle_closeup = {};
+    }
+}
+
+void Playtest::next_potion()
+{
+    PotionPuzzle &puzzle = this->puzzle_closeup.potion;
+    bool finished = puzzle.stage == PotionPuzzle::Stage::finished;
+    puzzle.next();
+    if (!finished && puzzle.stage == PotionPuzzle::Stage::finished)
+    {
+        world.player_inventory.add_item("Color-Changing Potion",
+                                        "Mixed from red cabbage juice.", 1);
     }
 }
 
@@ -1988,6 +2145,10 @@ void Playtest::update(UiPass &user, Input &input, EditorCamera &camera,
         else if (this->puzzle_closeup.at("molecules"))
         {
             show_molecules(user, input, camera);
+        }
+        else if (this->puzzle_closeup.at("cauldron"))
+        {
+            show_potion(user, input, camera);
         }
         else
         {

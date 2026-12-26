@@ -15,6 +15,7 @@
 #include "catedu/genobj/molecules.hpp"
 #include "catedu/genobj/peas.hpp"
 #include "catedu/genobj/player.hpp"
+#include "catedu/genobj/potion.hpp"
 #include "catedu/genobj/growth.hpp"
 #include "catedu/genobj/prop.hpp"
 #include "catedu/genobj/render.hpp"
@@ -2425,9 +2426,188 @@ TEST(PeaPuzzle, SlateHidesTheAnswer)
     CHECK_EQ(count(puzzle, "atom"), 12);
 }
 
+// Puts the player next to the first object with this ID, and uses it with E.
+static Playtest use_in_brno(const char *id, float time_of_day)
+{
+    Dispatcher disp = generate_sample_world();
+    World world = disp.world.clone();
+    disp.destroy();
+    world.time_of_day = time_of_day;
+    Object *target = nullptr;
+    for (auto &place : iter(world.places))
+    {
+        for (auto &object : iter(place.objects))
+        {
+            if (!target && strcmp(object.id, id) == 0)
+            {
+                target = &object;
+                world.first = world.current = &place;
+            }
+        }
+    }
+    Playtest playtest = Playtest::create(world);
+    playtest.current = nullptr;
+    PhysicsBody &player = playtest.physics.bodies.get_assert(playtest.player);
+    player.area.pos =
+        Vector2{target->x, target->y + 1.4f} - player.area.siz * 0.5f;
+    return playtest;
+}
+
+static void press_e(Playtest &playtest)
+{
+    playtest.current = nullptr;
+    GuiTransition transition = GuiTransition::create();
+    Input input = {};
+    input.k[SAPP_KEYCODE_E].pressed = true;
+    playtest.simulate(input, transition, 1);
+}
+
+TEST(PotionPuzzle, CanAlwaysBeSolvedWithoutAMistake)
+{
+    for (unsigned seed = 0; seed < 300; seed++)
+    {
+        PotionPuzzle puzzle = PotionPuzzle::create(seed);
+        CHECK(puzzle.stage == PotionPuzzle::Stage::example);
+        const char *last_mystery = nullptr;
+        puzzle.next();
+        for (int i = 0; i < POTION_PUZZLES; i++)
+        {
+            CHECK_EQ(puzzle.number, i);
+            CHECK_FALSE(puzzle.solved);
+            puzzle.next(); // Does nothing until it's solved
+            CHECK_EQ(puzzle.number, i);
+            if (puzzle.about_mystery())
+            {
+                CHECK(puzzle.mystery.name != last_mystery);
+                last_mystery = puzzle.mystery.name;
+                CHECK_EQ(puzzle.level, puzzle.mystery.level);
+                puzzle.add(1); // Mysteries aren't mixed.
+                CHECK_EQ(puzzle.level, puzzle.mystery.level);
+                puzzle.pick(puzzle.answer());
+            }
+            else
+            {
+                CHECK(puzzle.level != puzzle.target);
+                for (int spoon = 0; spoon < puzzle.needed; spoon++)
+                {
+                    CHECK_FALSE(puzzle.solved);
+                    puzzle.add(puzzle.target > puzzle.level ? 1 : -1);
+                    puzzle.advance(5);
+                }
+            }
+            CHECK(puzzle.solved);
+            puzzle.next();
+        }
+        CHECK(puzzle.stage == PotionPuzzle::Stage::finished);
+        CHECK_EQ(puzzle.perfect, POTION_PUZZLES);
+    }
+}
+
+TEST(PotionPuzzle, SpareSpoonsAndWrongAnswersAreMistakes)
+{
+    PotionPuzzle puzzle = PotionPuzzle::create(1);
+    puzzle.next();
+    int side = puzzle.target > 0 ? 1 : -1;
+    puzzle.add(-side);
+    CHECK_FALSE(puzzle.fizzes()); // There's nothing to cancel out yet.
+    puzzle.add(-side); // Too soon, the one before is still falling in.
+    CHECK_EQ(puzzle.spoons, 1);
+    puzzle.advance(5);
+    puzzle.add(side);
+    CHECK(puzzle.fizzes());
+    while (!puzzle.solved)
+    {
+        puzzle.advance(5);
+        puzzle.add(side);
+    }
+    CHECK_EQ(puzzle.spoons, 4);
+    CHECK_EQ(puzzle.perfect, 0);
+
+    puzzle.advance(5);
+    puzzle.next();
+    CHECK(puzzle.about_mystery());
+    puzzle.pick((puzzle.answer() + 1) % 3);
+    CHECK_FALSE(puzzle.solved);
+    puzzle.pick(puzzle.answer());
+    CHECK(puzzle.solved);
+    CHECK_EQ(puzzle.perfect, 0);
+
+    // It can't get more colorful than the last glass.
+    puzzle.next();
+    int level = puzzle.level;
+    puzzle.add(level > 0 ? 1 : -1);
+    CHECK_EQ(puzzle.level, level);
+    CHECK_EQ(puzzle.spoons, 1);
+}
+
+TEST(PotionPuzzle, StarShowsWhatToMix)
+{
+    auto star = [](const PotionPuzzle &puzzle) {
+        GeneratedObject parts = genmesh_generate_potion(puzzle);
+        for (size_t i = 0; i < parts.num_components; i++)
+        {
+            if (strcmp(parts.components[i].model, "potion_star") == 0)
+            {
+                return parts.components[i].position.x;
+            }
+        }
+        return 100.0f;
+    };
+    PotionPuzzle puzzle = PotionPuzzle::create(4);
+    CHECK_EQ(star(puzzle), 100.0f);
+    puzzle.next();
+    CHECK(star(puzzle) * puzzle.target > 0);
+    puzzle.number = 1;
+    CHECK_EQ(star(puzzle), 100.0f);
+
+    // Even with all the foam, everything fits and has a model.
+    puzzle.last_level = 1;
+    puzzle.last_spoon = -1;
+    for (float mixing : {0.1f, 0.6f, 1.0f})
+    {
+        puzzle.mixing = mixing;
+        GeneratedObject parts = genmesh_generate_potion(puzzle);
+        CHECK(parts.num_components < COMPONENT_COUNT);
+        for (size_t i = 0; i < parts.num_components; i++)
+        {
+            const char *path = nullptr;
+            int submodel = 0;
+            CHECK(find_model_source(parts.components[i].model, &path, &submodel));
+        }
+    }
+
+    // Every color of the potion is a different one.
+    for (int level = -POTION_REACH; level < POTION_REACH; level++)
+    {
+        Color a = potion_color((float)level), b = potion_color(level + 1.0f);
+        CHECK(abs(a.r - b.r) + abs(a.g - b.g) + abs(a.b - b.b) > 60);
+    }
+}
+
+TEST(Playtest, LastPotionGoesIntoTheInventory)
+{
+    Playtest playtest = use_in_brno("cauldron", 12);
+    press_e(playtest);
+    REQUIRE_TRUE(playtest.puzzle_closeup.object != nullptr);
+    PotionPuzzle &puzzle = playtest.puzzle_closeup.potion;
+    for (int i = 0; i <= POTION_PUZZLES; i++)
+    {
+        CHECK_FALSE(playtest.world.player_inventory.has_item(
+            "Color-Changing Potion", 1));
+        puzzle.solved = true;
+        playtest.next_potion();
+    }
+    CHECK(puzzle.stage == PotionPuzzle::Stage::finished);
+    playtest.next_potion();
+    CHECK(playtest.world.player_inventory.has_item("Color-Changing Potion", 1));
+    CHECK_FALSE(
+        playtest.world.player_inventory.has_item("Color-Changing Potion", 2));
+    playtest.destroy();
+}
+
 TEST(Playtest, PuzzlesOpenAtTheirProps)
 {
-    for (const char *id : {"balance", "molecules", "pea_plants"})
+    for (const char *id : {"balance", "molecules", "pea_plants", "cauldron"})
     {
         World world = World::create();
         world.first->place_object({Object::Type::player, 0, 0, 0});
@@ -2606,42 +2786,6 @@ TEST(Playtest, EverybodyInBrnoHasTheirOwnLine)
     disp.destroy();
 }
 
-// Puts the player next to the first object with this ID, and uses it with E.
-static Playtest use_in_brno(const char *id, float time_of_day)
-{
-    Dispatcher disp = generate_sample_world();
-    World world = disp.world.clone();
-    disp.destroy();
-    world.time_of_day = time_of_day;
-    Object *target = nullptr;
-    for (auto &place : iter(world.places))
-    {
-        for (auto &object : iter(place.objects))
-        {
-            if (!target && strcmp(object.id, id) == 0)
-            {
-                target = &object;
-                world.first = world.current = &place;
-            }
-        }
-    }
-    Playtest playtest = Playtest::create(world);
-    playtest.current = nullptr;
-    PhysicsBody &player = playtest.physics.bodies.get_assert(playtest.player);
-    player.area.pos =
-        Vector2{target->x, target->y + 1.4f} - player.area.siz * 0.5f;
-    return playtest;
-}
-
-static void press_e(Playtest &playtest)
-{
-    playtest.current = nullptr;
-    GuiTransition transition = GuiTransition::create();
-    Input input = {};
-    input.k[SAPP_KEYCODE_E].pressed = true;
-    playtest.simulate(input, transition, 1);
-}
-
 TEST(Playtest, TheClockDropsOneMarbleADay)
 {
     Playtest playtest = use_in_brno("brno_clock", 10.5f);
@@ -2761,7 +2905,7 @@ TEST(Playtest, EverythingToLearnFromCanBeUsed)
     Dispatcher disp = generate_sample_world();
     int used = 0;
     for (const char *id : {"blackboard", "globe", "balance", "molecules",
-                           "pea_plants"})
+                           "pea_plants", "cauldron"})
     {
         World world = disp.world.clone();
         Object *prop = nullptr;
@@ -2795,6 +2939,6 @@ TEST(Playtest, EverythingToLearnFromCanBeUsed)
         used++;
         playtest.destroy();
     }
-    CHECK_EQ(used, 5);
+    CHECK_EQ(used, 6);
     disp.destroy();
 }

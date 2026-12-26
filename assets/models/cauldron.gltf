@@ -64,10 +64,10 @@
 		{
 			"bufferView":0,
 			"componentType":5126,
-			"count":702,
+			"count":574,
 			"max":[
 				0.47999998927116394,
-				1.3625291585922241,
+				0.8500000238418579,
 				0.47999998927116394
 			],
 			"min":[
@@ -80,45 +80,45 @@
 		{
 			"bufferView":1,
 			"componentType":5126,
-			"count":702,
+			"count":574,
 			"type":"VEC3"
 		},
 		{
 			"bufferView":2,
 			"componentType":5126,
-			"count":702,
+			"count":574,
 			"type":"VEC2"
 		},
 		{
 			"bufferView":3,
 			"componentType":5123,
-			"count":1836,
+			"count":1524,
 			"type":"SCALAR"
 		}
 	],
 	"bufferViews":[
 		{
 			"buffer":0,
-			"byteLength":8424,
+			"byteLength":6888,
 			"byteOffset":0,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":8424,
-			"byteOffset":8424,
+			"byteLength":6888,
+			"byteOffset":6888,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":5616,
-			"byteOffset":16848,
+			"byteLength":4592,
+			"byteOffset":13776,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":3672,
-			"byteOffset":22464,
+			"byteLength":3048,
+			"byteOffset":18368,
 			"target":34963
 		}
 	],
@@ -130,7 +130,7 @@
 	],
 	"buffers":[
 		{
-			"byteLength":26136,
+			"byteLength":21416,
 			"uri":"cauldron.bin"
 		}
 	]

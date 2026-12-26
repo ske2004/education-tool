@@ -8,6 +8,7 @@
 #include "catedu/scene/math_lesson.hpp"
 #include "catedu/scene/molecule_puzzle.hpp"
 #include "catedu/scene/pea_puzzle.hpp"
+#include "catedu/scene/potion_puzzle.hpp"
 #include "catedu/ui/user.hpp"
 #include <catedu/sys/input.hpp>
 #include <set>
@@ -58,7 +59,8 @@ struct BoardCloseup
     MathLesson lesson;
 };
 
-// The player solving puzzles at a balance, a molecule board or pea plants
+// The player solving puzzles at a balance, a molecule board, pea plants or a
+// cauldron
 struct PuzzleCloseup
 {
     // Null when the player isn't at one.
@@ -67,6 +69,7 @@ struct PuzzleCloseup
     BalancePuzzle balance;
     MoleculePuzzle molecules;
     PeaPuzzle peas;
+    PotionPuzzle potion;
 
     // Whether the player is at a prop with this ID
     bool at(const char *id) const;
@@ -157,6 +160,9 @@ struct Playtest
     void show_balance(UiPass &user, Input &input, EditorCamera &camera);
     void show_molecules(UiPass &user, Input &input, EditorCamera &camera);
     void show_peas(UiPass &user, Input &input, EditorCamera &camera);
+    // Goes on to the next potion, and gives the player one after the last.
+    void next_potion();
+    void show_potion(UiPass &user, Input &input, EditorCamera &camera);
     void look_at_bed(Object *bed);
     // Skips a part of the hours that the player waits for.
     void advance_waiting(int steps);
