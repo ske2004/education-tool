@@ -9,7 +9,7 @@
 #define MAX_DETAILED_FLOORS 24
 
 const char *const BUILDING_IDS[] = {"school", "library", "town_hall",
-                                    "workshop"};
+                                    "workshop", "church", "monastery"};
 const size_t BUILDING_ID_COUNT =
     sizeof(BUILDING_IDS) / sizeof(BUILDING_IDS[0]);
 
@@ -23,6 +23,10 @@ static const BuildingLook KNOWN_LOOKS[] = {
      Color::hex(0x34456EFF), "sign_town_hall", false, false},
     {Color::hex(0x8FB0B5FF), Color::hex(0xE6E3DAFF), Color::hex(0x59636BFF),
      Color::hex(0xD9822BFF), "sign_workshop", false, false},
+    {Color::hex(0xEDE4D3FF), Color::hex(0xD6CFC2FF), Color::hex(0x56657AFF),
+     Color::hex(0x6B3F22FF), nullptr, true, false},
+    {Color::hex(0xEFD59CFF), Color::hex(0xFFF9ECFF), Color::hex(0x9C4A34FF),
+     Color::hex(0x5A3A26FF), nullptr, true, false},
 };
 
 static const Color WALLS[] = {
@@ -64,6 +68,81 @@ static Box3 box_at(Vector3 bottom, Vector3 size)
     return box3_translate(construct_box(Baseline::Bottom, size), bottom);
 }
 
+static const Color STONE = Color::hex(0x8F9298FF);
+static const Color LAMPLIGHT = Color::hex(0xFFD98AFF);
+
+// A nave with a tower in front, which the door is in
+static GeneratedObject generate_church(int floor_count,
+                                       const BuildingLook &look)
+{
+    GeneratedObject object = {};
+    const Vector3 origin = {0, 0, 0};
+    // The windows need the height of two floors.
+    const float top = FLOOR_HEIGHT * (floor_count < 2 ? 2 : floor_count);
+    // Ends above the ridge of the roof.
+    const float tower = top + 3.4f;
+    const Vector3 tower_top = {0, tower, -2.7f};
+
+    object.push_colored_box({{-3.7f, 0, -3.6f}, {3.7f, top, 4}}, look.wall);
+    object.push_colored_box({{-3.78f, 0, -3.68f}, {3.78f, 0.4f, 4.08f}}, STONE);
+    object.push_model("church_gable", {0, top, 0}, look.wall);
+    object.push_model("church_roof", {0, top, 0}, look.roof);
+
+    object.push_colored_box({{-1.3f, 0, -4}, {1.3f, tower, -1.4f}}, look.wall);
+    object.push_colored_box({{-1.36f, 0, -4.05f}, {1.36f, 0.4f, -1.4f}}, STONE);
+    object.push_colored_box(
+        {{-1.36f, top - 0.1f, -4.06f}, {1.36f, top + 0.06f, -1.34f}},
+        look.trim);
+    object.push_model("church_belfry", tower_top);
+    object.push_model("church_spire", tower_top + Vector3{0, 1.7f, 0},
+                      look.roof);
+    object.push_model("church_cross", tower_top + Vector3{0, 5.25f, 0});
+
+    object.push_model("church_windows", origin);
+    // Its colors are dim until the light shines through at night.
+    object.push_model("church_glass", origin, Color::hex(0xC4C4C4FF));
+    object.light_last(Color::hex(0xFFFFFFFF));
+    object.push_model("church_door", origin, look.door);
+    object.push_model("church_door_frame", origin);
+    return object;
+}
+
+// A square building with arches around it, and an onion dome on top
+static GeneratedObject generate_monastery(int floor_count,
+                                          const BuildingLook &look)
+{
+    GeneratedObject object = {};
+    const Vector3 origin = {0, 0, 0};
+    const float half = BUILDING_SIZE / 2;
+    const float top = FLOOR_HEIGHT * floor_count;
+
+    object.push_colored_box({{-half, 0, -half}, {half, top, half}}, look.wall);
+    object.push_colored_box(
+        {{-half - 0.06f, 0, -half - 0.06f}, {half + 0.06f, 0.3f, half + 0.06f}},
+        STONE);
+    object.push_model("monastery_arcade", origin);
+    for (int i = 1; i < floor_count && i < MAX_DETAILED_FLOORS; i++)
+    {
+        float y = FLOOR_HEIGHT * i;
+        object.push_colored_box({{-half - 0.1f, y - 0.07f, -half - 0.1f},
+                                 {half + 0.1f, y + 0.07f, half + 0.1f}},
+                                look.trim);
+        object.push_model("monastery_windows", {0, y, 0});
+        object.push_model("monastery_glass", {0, y, 0},
+                          Color::hex(0x8CCBF0FF));
+        object.light_last(LAMPLIGHT);
+    }
+    object.push_colored_box({{-half - 0.25f, top - 0.16f, -half - 0.25f},
+                             {half + 0.25f, top, half + 0.25f}},
+                            look.trim);
+    object.push_model("monastery_roof", {0, top, 0}, look.roof);
+    object.push_model("monastery_turret", {0, top + 2.0f, 0});
+    object.push_model("church_cross", {0, top + 5.35f, 0});
+    object.push_model("church_door", origin, look.door);
+    object.push_model("church_door_frame", origin);
+    return object;
+}
+
 GeneratedObject genmesh_generate_building(int floor_count, const char *id,
                                           unsigned seed)
 {
@@ -72,15 +151,22 @@ GeneratedObject genmesh_generate_building(int floor_count, const char *id,
         floor_count = 1;
     }
 
-    GeneratedObject object = {};
     BuildingLook look = find_building_look(id, seed, floor_count);
+    if (strcmp(id, "church") == 0)
+    {
+        return generate_church(floor_count, look);
+    }
+    if (strcmp(id, "monastery") == 0)
+    {
+        return generate_monastery(floor_count, look);
+    }
+
+    GeneratedObject object = {};
     const float half = BUILDING_SIZE / 2;
     const float top = FLOOR_HEIGHT * floor_count;
     const Vector3 origin = {0, 0, 0};
-    const Color stone = Color::hex(0x8F9298FF);
     const Color white = Color::hex(0xFFFFFFFF);
     const Color glass = Color::hex(0x8CCBF0FF);
-    const Color lamplight = Color::hex(0xFFD98AFF);
     const Color dark = Color::hex(0x4C5F78FF);
 
     // Walls, with a stone base and corners
@@ -88,7 +174,7 @@ GeneratedObject genmesh_generate_building(int floor_count, const char *id,
         box_at(origin, {BUILDING_SIZE, top, BUILDING_SIZE}), look.wall);
     object.push_colored_box(
         box_at(origin, {BUILDING_SIZE + 0.12f, 0.32f, BUILDING_SIZE + 0.12f}),
-        stone);
+        STONE);
     for (float x : {-1.0f, 1.0f})
     {
         for (float z : {-1.0f, 1.0f})
@@ -110,7 +196,7 @@ GeneratedObject genmesh_generate_building(int floor_count, const char *id,
         object.push_model(i == 0 ? "ground_windows" : "floor_windows", floor);
         object.push_model(i == 0 ? "ground_glass" : "floor_glass", floor,
                           glass);
-        object.light_last(lit ? lamplight : dark);
+        object.light_last(lit ? LAMPLIGHT : dark);
         if (i > 0)
         {
             object.push_colored_box(
@@ -145,7 +231,7 @@ GeneratedObject genmesh_generate_building(int floor_count, const char *id,
             Color::hex(0xA9583FFF));
         object.push_colored_box(
             box_at(roof + Vector3{2.4f, 2.8f, 1.3f}, {0.96f, 0.14f, 0.86f}),
-            stone);
+            STONE);
         return object;
     }
 

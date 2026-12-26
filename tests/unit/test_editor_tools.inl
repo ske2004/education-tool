@@ -907,12 +907,15 @@ static int props_in_walls(Place &place)
 
 TEST(Rooms, FurnitureFitsInRoomsOfEverySize)
 {
-    for (int floors = 0; floors <= 10; floors++)
+    for (int i = 0; i <= 32; i++)
     {
+        const char *const ids[] = {"", "church", "monastery"};
+        const char *id = ids[i % 3];
+        int floors = i / 3;
         Place place = Place::create();
         place.interior = true;
         build_room(&place, floors);
-        furnish_room(&place, floors);
+        furnish_room(&place, floors, id);
         CHECK_EQ(props_in_walls(place), 0);
 
         int players = 0, props = 0;
@@ -935,6 +938,27 @@ TEST(Rooms, FurnitureFitsInRoomsOfEverySize)
 }
 
 static Vector2 player_position(Playtest &playtest);
+
+TEST(Buildings, StyleDecidesTheFurniture)
+{
+    for (const char *id : {"church", "monastery"})
+    {
+        Dispatcher disp = make_test_dispatcher();
+        Object building = {Object::Type::building, 3, 0, 0};
+        strcpy(building.id, id);
+        disp.enter_place(disp.world.first->place_object(building));
+
+        const char *expected =
+            strcmp(id, "church") == 0 ? "altar" : "pea_plants";
+        bool found = false;
+        for (auto &object : iter(disp.world.current->objects))
+        {
+            found |= strcmp(object.id, expected) == 0;
+        }
+        CHECK(found);
+        disp.destroy();
+    }
+}
 
 TEST(Rooms, PlayerCanWalkToTheDoor)
 {
@@ -1337,9 +1361,9 @@ TEST(SampleWorld, PopulatesNamedNpcsItemsPropsAndEducationalScript)
         }
     }
 
-    // 1 outdoor place + 4 building interiors
-    CHECK_EQ(place_count, 5);
-    CHECK_EQ(interior_with_props_count, 4);
+    // 1 outdoor place + 6 building interiors
+    CHECK_EQ(place_count, 7);
+    CHECK_EQ(interior_with_props_count, 6);
     CHECK_EQ(desk_count, 4);
     CHECK_EQ(puzzle_count, 2);
 

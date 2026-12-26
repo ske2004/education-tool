@@ -61,6 +61,8 @@ PALETTE = {
     "fabric": 0x2F7F86FF,
     "fabric_light": 0x58A6A8FF,
     "fabric_red": 0xA63D40FF,
+    "copper": 0x5FA58AFF,
+    "purple": 0x9A4FC0FF,
 }
 CELLS = 8  # The palette is a grid of CELLS x CELLS colors...
 CELL_PX = 8  # ...each a square this wide, so filtering doesn't mix them.
@@ -209,6 +211,22 @@ class Builder:
         """An outline of (x, z) points that lies flat, pulled along Y."""
         self._extrude(outline, heights, color, lambda p, d: (p[0], d, p[1]))
 
+    def frustum(self, low, high, bottom, top, color):
+        """A square block that's `low` wide to each side at the bottom, and `high`
+        at the top."""
+        part = bmesh.new()
+        ends = [
+            [part.verts.new((x * reach, y, z * reach)) for x, z in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+            for reach, y in ((low, bottom), (high, top))
+        ]
+        part.faces.new(ends[0])
+        part.faces.new(ends[1])
+        for i in range(4):
+            j = (i + 1) % 4
+            part.faces.new([ends[0][i], ends[0][j], ends[1][j], ends[1][i]])
+        bmesh.ops.recalc_face_normals(part, faces=part.faces[:])
+        self._add(part, color, Matrix())
+
     def map_ball(self, radius, texture, sides=48, rings=24):
         """A ball around the origin, wrapped in a map of the world."""
         self.texture = texture
@@ -336,7 +354,7 @@ def check(path):
         or path.stem in CHALK_SIGNS
         or path.stem in PUZZLE_PARTS
         or path.stem in BUILDING_PARTS
-        or path.stem == "painting",
+        or path.stem in ("painting", "stained_glass"),
         f"doesn't rest on the ground: y starts at {low[1]}",
     )
     print(f"{path.stem}: {len(indices) // 3} triangles, from {low} to {high}")
@@ -796,6 +814,12 @@ def person_backpack(b):
         b.box((x, 1.375, 0), (0.07, 0.03, 0.36), "tint", bevel=0.008)
 
 
+def person_robe(b):
+    # Covers the legs, and is wide enough for them to walk
+    b.soft_box((0, 0.42, 0), (0.78, 0.68, 0.62), "tint", 0.06, top=(0.82, 0.68))
+    b.soft_box((0, 1.3, 0), (0.7, 0.16, 0.46), "tint", 0.06)  # Hood on the shoulders
+
+
 def glasses(b):
     for x in (-0.13, 0.13):
         for i in range(10):
@@ -977,6 +1001,7 @@ BODY_PARTS = {
     for part in (
         person_head, person_face, person_torso, person_sleeve, person_hand,
         person_leg, person_shoe, person_tie, person_apron, person_backpack,
+        person_robe,
         glasses, hair_short, hair_long, hair_bun, hair_curly, hat_hard,
         hat_straw, hat_top, hat_chef, sheep_body, sheep_head, sheep_leg,
     )
@@ -1318,6 +1343,301 @@ def workbench(b):
         b.box((x, 1.2, -0.24), (0.03 + 0.04 * (i % 2), 0.2, 0.03), "metal", bevel=0)
 
 
+# The church and the monastery, which have shapes of their own
+def arch(b, side, x, y, size, depths, color):
+    """A panel with a round top on a side, between two distances from the middle."""
+    width, height = size
+    radius = width / 2
+    outline = [(x - radius, y), (x + radius, y)] + [
+        (x + radius * math.cos(turn), y + height - radius + radius * math.sin(turn))
+        for turn in (math.pi * i / 10 for i in range(11))
+    ]
+    sign = -1 if side in ("front", "left") else 1
+    ends = [sign * depth for depth in depths]
+    if side in ("front", "back"):
+        b.prism_front(outline, ends, color)
+    else:
+        b._extrude(outline, ends, color, lambda p, d: (d, p[1], p[0]))
+
+
+# The side, middle, bottom, size and wall of each window. The church is narrower
+# than its tile, and its tower stands in front.
+CHURCH_WINDOWS = [
+    *((side, z, 1, (0.8, 2.3), 3.7) for side in ("left", "right") for z in (-2.5, -0.6, 1.3, 3.1)),
+    *(("front", x, 1, (0.7, 2), 3.6) for x in (-2.5, 2.5)),
+    ("back", 0, 1, (1.5, 2.7), 4),
+]
+ROSE = (0, 3.05, 0.6)  # The round window over the door
+
+
+def church_windows(b):
+    for side, x, y, (width, height), wall in CHURCH_WINDOWS:
+        arch(b, side, x, y - 0.1, (width + 0.24, height + 0.22), (wall - 0.05, wall + 0.05), "stone_light")
+    for side in ("left", "right"):
+        for z in (-1.55, 0.35, 2.2):  # Buttresses hold the walls up
+            on_each_side(b, side, z, 1.4, -0.15, (0.36, 2.8, 0.36), "stone_light")
+            on_each_side(b, side, z, 2.85, -0.19, (0.44, 0.12, 0.4), "stone")
+    x, y, radius = ROSE
+    b.tube((x, y, -3.95), (x, y, -4.06), radius + 0.12, "stone_light", sides=28)
+
+
+def church_glass(b):
+    colors = ("book_blue", "book_red", "book_yellow", "book_green")
+    for side, x, y, (width, height), wall in CHURCH_WINDOWS:
+        arch(b, side, x, y, (width, height), (wall, wall + 0.07), "book_yellow")
+        rows, tall = 4, height - width / 2
+        for row in range(rows):
+            for column in range(2):
+                on_each_side(
+                    b, side, x + (column - 0.5) * width / 2,
+                    y + (row + 0.5) * tall / rows, wall - 4 + 0.065,
+                    (width / 2 - 0.05, tall / rows - 0.05, 0.05),
+                    colors[(row + column * 2) % 4],
+                )  # fmt: skip
+    x, y, radius = ROSE
+    b.tube((x, y, -4.0), (x, y, -4.08), radius, "book_blue", sides=28)
+    for i in range(8):
+        turn = math.tau * i / 8
+        at = (x + math.cos(turn) * radius * 0.62, y + math.sin(turn) * radius * 0.62)
+        b.tube((*at, -4.05), (*at, -4.1), 0.17, colors[1 + i % 2], sides=12)
+    b.tube((x, y, -4.05), (x, y, -4.1), 0.17, "book_green", sides=16)
+
+
+def church_door(b):
+    arch(b, "front", 0, 0.08, (1.1, 1.85), (3.95, 4.08), "tint")
+    for x in (-0.36, -0.13, 0.13, 0.36):
+        b.box((x, 0.72, -4.09), (0.17, 1.2, 0.04), "tint", bevel=0)
+
+
+def church_door_frame(b):
+    arch(b, "front", 0, 0, (1.55, 2.12), (3.9, 4.05), "stone_light")
+    b.box((0, 0.04, -4.25), (1.8, 0.08, 0.5), "stone_light")
+    for y in (0.4, 1.05):
+        for x in (-0.3, 0.3):
+            b.box((x, y, -4.12), (0.44, 0.06, 0.03), "metal_dark", bevel=0)
+    for x in (-0.07, 0.07):
+        b.ball((x, 0.8, -4.13), (0.04, 0.04, 0.04), "brass")
+
+
+CHURCH_RISE, CHURCH_RUN = 3.2, 4.0
+
+
+def church_roof(b):
+    # The ridge goes along Z, so that the front has a pointed top.
+    rows = 9
+    for side in SIDES:
+        for i in range(rows):
+            low, high = i / rows, (i + 1.1) / rows
+            (x0, y0), (x1, y1) = (
+                (side * CHURCH_RUN * (1 - up), CHURCH_RISE * up) for up in (low, min(high, 1))
+            )
+            b.prism_front(
+                [(x0, y0), (x1, y1), (x1, y1 + 0.08), (x0, y0 + 0.17)],
+                (-3.8, 4.2), "tint",
+            )  # fmt: skip
+    b.box((0, CHURCH_RISE + 0.08, 0.2), (0.3, 0.14, 8.05), "tint", bevel=0.03)
+
+
+def church_gable(b):
+    top = CHURCH_RISE - 0.05
+    b.prism_front([(-3.7, 0), (3.7, 0), (3.7, 0.2), (0, top), (-3.7, 0.2)], (-3.6, 3.99), "tint")
+
+
+def church_belfry(b):
+    # Sits on a tower that's 2.6 wide, and is open on all sides.
+    b.box((0, 0.08, 0), (2.9, 0.16, 2.9), "stone_light")
+    for x in (-1.08, 1.08):
+        for z in (-1.08, 1.08):
+            b.box((x, 0.85, z), (0.42, 1.5, 0.42), "cream")
+    b.box((0, 1.62, 0), (2.9, 0.18, 2.9), "stone_light")
+    b.tube((0, 1.5, 0), (0, 1.2, 0), 0.06, "wood_dark", sides=8)
+    b.lathe([(0, 0.42), (0.6, 0.42), (0.5, 0.6), (0.36, 0.95), (0.25, 1.2), (0, 1.25)], "brass", sides=20)
+    b.ball((0, 0.4, 0), (0.12, 0.12, 0.12), "metal_dark")
+
+
+def church_spire(b):
+    b.tube((0, 0, 0), (0, 0.5, 0), 1.75, "tint", end_radius=1.25, sides=8)
+    b.tube((0, 0.5, 0), (0, 3.6, 0), 1.25, "tint", end_radius=0.05, sides=8)
+
+
+def church_cross(b):
+    b.ball((0, 0.1, 0), (0.13, 0.13, 0.13), "brass", detail=2)
+    b.box((0, 0.55, 0), (0.1, 0.9, 0.1), "brass")
+    b.box((0, 0.68, 0), (0.52, 0.1, 0.1), "brass")
+
+
+def monastery_arches():
+    """The side and middle of each arch. The front leaves room for the door."""
+    for side in ("front", "back", "left", "right"):
+        for x in ((-3.05, -1.65, 1.65, 3.05) if side == "front" else (-3, -1, 1, 3)):
+            yield side, x
+
+
+def monastery_arcade(b):
+    for side, x in monastery_arches():
+        arch(b, side, x, 0.3, (1.26, 1.52), (3.95, 4.09), "stone_light")
+        arch(b, side, x, 0.3, (0.98, 1.38), (4.0, 4.11), "wood_dark")
+        for offset in (-0.56, 0.56):  # Columns
+            on_each_side(b, side, x + offset, 0.72, 0.13, (0.13, 0.84, 0.13), "stone_light")
+            on_each_side(b, side, x + offset, 1.15, 0.13, (0.19, 0.08, 0.19), "stone_light")
+
+
+def monastery_windows(b):
+    for side, x in monastery_arches():
+        arch(b, side, x, 0.48, (0.86, 1.2), (3.95, 4.05), "stone_light")
+        on_each_side(b, side, x, 0.46, 0.07, (0.96, 0.08, 0.2), "stone_light")
+
+
+def monastery_glass(b):
+    for side, x in monastery_arches():
+        arch(b, side, x, 0.54, (0.64, 1.04), (4.0, 4.07), "tint")
+
+
+def monastery_roof(b):
+    # Goes up from every side, to a flat place for the turret.
+    rows, rise = 8, 2.1
+    for i in range(rows):
+        low, high = i / rows, (i + 1) / rows
+        b.frustum(4.45 - 3.4 * low + 0.05, 4.45 - 3.4 * high, rise * low, rise * high, "tint")
+
+
+def monastery_turret(b):
+    b.box((0, 0.1, 0), (2.1, 0.24, 2.1), "stone_light")
+    b.tube((0, 0.2, 0), (0, 1.5, 0), 0.82, "cream", sides=16)
+    for i in range(4):
+        turn = math.tau * i / 4
+        x, z = math.sin(turn), math.cos(turn)
+        b.box((x * 0.8, 0.85, z * 0.8), (0.34 if z else 0.1, 0.8, 0.34 if x else 0.1), "wood_dark", bevel=0)
+    b.tube((0, 1.45, 0), (0, 1.6, 0), 1, "stone_light", sides=16)
+    b.lathe(
+        [(0, 1.58), (0.8, 1.6), (1, 1.85), (0.98, 2.1), (0.72, 2.5), (0.34, 2.85),
+         (0.13, 3.15), (0.05, 3.4), (0, 3.42)], "copper", sides=20,
+    )  # fmt: skip
+
+
+# Furniture of the church and the monastery
+def pew(b):
+    b.box((0, 0.36, 0.02), (1.7, 0.06, 0.4), "wood")
+    b.box((0, 0.62, -0.2), (1.7, 0.42, 0.05), "wood", tilt=-6)
+    b.box((0, 0.85, -0.22), (1.74, 0.06, 0.09), "wood_dark")
+    for x in (-0.84, 0.84):
+        b.box((x, 0.36, 0), (0.07, 0.72, 0.48), "wood_dark")
+        b.tube((x - 0.036, 0.74, -0.03), (x + 0.036, 0.74, -0.03), 0.15, "wood_dark", sides=16)
+
+
+def candle(b, x, y, z, height):
+    b.tube((x, y, z), (x, y + height, z), 0.035, "white", sides=8)
+
+
+def flame(b, x, y, z):
+    b.ball((x, y + 0.05, z), (0.028, 0.055, 0.028), "lamp")
+
+
+ALTAR_CANDLES = (-0.68, 0.68)
+
+
+def altar(b):
+    b.box((0, 0.06, 0), (2, 0.12, 0.9), "stone_light")
+    b.box((0, 0.42, 0), (1.5, 0.62, 0.5), "stone")
+    b.box((0, 0.76, 0), (1.74, 0.07, 0.64), "white")
+    b.box((0, 0.6, 0), (0.6, 0.36, 0.67), "fabric_red", bevel=0)  # Cloth, on both sides
+    b.box((0, 0.8, 0), (0.62, 0.015, 0.66), "fabric_red", bevel=0)
+    for side in SIDES:
+        b.box((0, 0.62, side * 0.34), (0.05, 0.24, 0.01), "brass", bevel=0)
+        b.box((0, 0.66, side * 0.34), (0.16, 0.05, 0.01), "brass", bevel=0)
+    b.box((0, 0.83, 0), (0.22, 0.05, 0.16), "brass")
+    b.box((0, 1.12, 0), (0.06, 0.56, 0.06), "brass")
+    b.box((0, 1.22, 0), (0.32, 0.06, 0.06), "brass")
+    for x in ALTAR_CANDLES:
+        b.tube((x, 0.79, 0), (x, 0.85, 0), 0.09, "brass", end_radius=0.05)
+        candle(b, x, 0.85, 0, 0.22)
+
+
+def altar_glow(b):
+    for x in ALTAR_CANDLES:
+        flame(b, x, 1.07, 0)
+
+
+STAND_CANDLES = ((-0.2, 1.05), (0, 1.17), (0.2, 1.05))
+
+
+def candle_stand(b):
+    b.tube((0, 0, 0), (0, 0.06, 0), 0.2, "brass", end_radius=0.12, sides=14)
+    b.tube((0, 0.05, 0), (0, 1.0, 0), 0.03, "brass", sides=8)
+    b.box((0, 0.95, 0), (0.46, 0.04, 0.05), "brass")
+    for x, y in STAND_CANDLES:
+        b.tube((x, y - 0.12, 0), (x, y, 0), 0.03, "brass", end_radius=0.06, sides=8)
+        candle(b, x, y, 0, 0.18)
+
+
+def candle_stand_glow(b):
+    for x, y in STAND_CANDLES:
+        flame(b, x, y + 0.18, 0)
+
+
+def lectern(b):
+    # An open manuscript on a slope towards the camera, see SIDES
+    b.box((0, 0.04, 0), (0.44, 0.08, 0.4), "wood_dark")
+    b.box((0, 0.42, 0), (0.12, 0.76, 0.12), "wood")
+    b.box((0, 0.84, 0), (0.66, 0.05, 0.48), "wood", tilt=24)
+    b.box((0, 0.875, 0.01), (0.58, 0.02, 0.4), "book_red", bevel=0, tilt=24)
+    for x in (-0.14, 0.14):
+        b.box((x, 0.895, 0.01), (0.26, 0.03, 0.36), "cream", bevel=0, tilt=24)
+        for i in range(4):
+            z = -0.1 + i * 0.075
+            b.box((x, 0.914 - z * 0.445, z + 0.015), (0.18, 0.01, 0.02), "ink", bevel=0, tilt=24)
+    b.box((-0.21, 0.965, -0.115), (0.07, 0.012, 0.07), "book_blue", bevel=0, tilt=24)
+
+
+def pea_plants(b):
+    # The plants that Gregor Mendel bred: some with purple flowers, some white
+    b.box((0, 0.14, 0), (0.92, 0.28, 0.42), "wood")
+    b.box((0, 0.27, 0), (0.84, 0.04, 0.34), "soil", bevel=0)
+    for i in range(4):
+        x = -0.33 + i * 0.22
+        tall = 1.0 if i != 2 else 0.62  # Mendel compared tall and short ones too.
+        b.tube((x, 0.28, 0), (x, 0.28 + tall, 0), 0.012, "wood_dark", sides=6)
+        steps = round(tall / 0.16)
+        for k in range(steps):
+            y = 0.36 + k * 0.16
+            swing = 0.06 if k % 2 else -0.06
+            b.ball((x + swing, y, 0.03), (0.075, 0.05, 0.075), "leaf" if k % 2 else "leaf_light")
+            if k % 3 == 1:  # Pods
+                b.ball((x - swing, y - 0.02, 0.07), (0.022, 0.07, 0.022), "leaf_light")
+        b.ball((x, 0.3 + tall, 0.05), (0.06, 0.055, 0.05), "white" if i == 3 else "purple")
+        b.ball((x + 0.05, 0.16 + tall, 0.08), (0.045, 0.04, 0.04), "white" if i == 3 else "purple")
+
+
+def stained_glass(b):
+    # Hangs on a wall that ends at the middle of its tile, like a painting.
+    b._extrude(
+        arch_outline(1.0, 1.42), (-0.01, 0.05), "stone_light", lambda p, d: (p[0], p[1] + 0.44, d)
+    )
+
+
+def arch_outline(width, height):
+    radius = width / 2
+    return [(-radius, 0), (radius, 0)] + [
+        (radius * math.cos(turn), height - radius + radius * math.sin(turn))
+        for turn in (math.pi * i / 10 for i in range(11))
+    ]
+
+
+def stained_glass_pane(b):
+    b._extrude(
+        arch_outline(0.8, 1.22), (0, 0.065), "book_blue", lambda p, d: (p[0], p[1] + 0.54, d)
+    )
+    colors = ("book_red", "book_yellow", "book_green", "water")
+    for row in range(4):
+        for column in range(3):
+            b.box(
+                ((column - 1) * 0.26, 0.65 + row * 0.2, 0.06), (0.22, 0.16, 0.03),
+                colors[(row + column * 3) % 4], bevel=0,
+            )  # fmt: skip
+    b.tube((0, 1.48, 0.05), (0, 1.48, 0.08), 0.18, "book_yellow", sides=16)
+    b.tube((0, 1.48, 0.05), (0, 1.48, 0.085), 0.09, "book_red", sides=12)
+
+
 BUILDING_PARTS = {
     "floor_windows": window_frames(False),
     "floor_glass": window_glass(False),
@@ -1333,6 +1653,10 @@ BUILDING_PARTS = {
             flower_boxes, house_door, house_door_frame, roof_gable, roof_gable_wall,
             roof_gable_trim, roof_machines, roof_flag, pediment, room_door,
             room_window, room_window_glass,
+            church_windows, church_glass, church_door, church_door_frame,
+            church_roof, church_gable, church_belfry, church_spire,
+            church_cross, monastery_arcade, monastery_windows, monastery_glass,
+            monastery_roof, monastery_turret,
         )
     },
 }  # fmt: skip
@@ -1368,6 +1692,15 @@ MODELS = {
     "plant": plant,
     "painting": painting,
     "workbench": workbench,
+    "pew": pew,
+    "altar": altar,
+    "altar_glow": altar_glow,
+    "candle_stand": candle_stand,
+    "candle_stand_glow": candle_stand_glow,
+    "lectern": lectern,
+    "pea_plants": pea_plants,
+    "stained_glass": stained_glass,
+    "stained_glass_glow": stained_glass_pane,
     **BUILDING_PARTS,
     **PUZZLE_PARTS,
     **BODY_PARTS,

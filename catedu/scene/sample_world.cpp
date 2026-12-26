@@ -140,6 +140,30 @@ Dispatcher generate_sample_world()
     place_with_id(school_interior, Object::Type::prop, -3, -9, "plant");
     place_with_id(school_interior, Object::Type::npc, 1, -9, "Teacher");
 
+    // Church (next to the library) and monastery (next to the school)
+    Place *church_interior = nullptr, *monastery_interior = nullptr;
+    struct
+    {
+        const char *id;
+        float x;
+        Place **interior;
+    } religious[] = {{"church", -10, &church_interior},
+                     {"monastery", 20, &monastery_interior}};
+    for (auto &item : religious)
+    {
+        Object *building = place_with_id(outdoor, Object::Type::building,
+                                         item.x, 18, item.id);
+        building->floors = 3;
+        building->place = disp.world.places.alloc();
+        *building->place = Place::create();
+        building->place->interior = true;
+        build_room(building->place, building->floors);
+        furnish_room(building->place, building->floors, item.id);
+        *item.interior = building->place;
+    }
+    place_with_id(church_interior, Object::Type::npc, -2, -3, "Priest");
+    place_with_id(monastery_interior, Object::Type::npc, 3, -4, "Abbot");
+
     // === Trees and Grass ===
     outdoor->place_object({Object::Type::tree, 0, 6, 10});
     outdoor->place_object({Object::Type::tree, 0, -6, 10});
@@ -264,6 +288,17 @@ Dispatcher generate_sample_world()
     ScriptNode *school_say = script->append_node(ScriptNode::Type::say, school_event);
     strcpy(school_say->say,
         "Welcome to Greenville School! Spin the globe, solve the puzzles and find the microscope, then talk to the Teacher to learn why Earth has seasons.");
+
+    // Church and monastery enter events: what to look for inside
+    ScriptNode *church_event = script->create_place_event(church_interior);
+    ScriptNode *church_say = script->append_node(ScriptNode::Type::say, church_event);
+    strcpy(church_say->say,
+        "The colors in stained glass come from metals: cobalt makes it blue, and tiny bits of gold make it red. Talk to the Priest about the bells!");
+
+    ScriptNode *monastery_event = script->create_place_event(monastery_interior);
+    ScriptNode *monastery_say = script->append_node(ScriptNode::Type::say, monastery_event);
+    strcpy(monastery_say->say,
+        "Before the printing press, monks copied books by hand, and a big one could take a year or more. Look at the peas, then talk to the Abbot!");
 
     disp.dirty = true;
     return disp;

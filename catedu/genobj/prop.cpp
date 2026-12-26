@@ -38,6 +38,13 @@ const PropModel PROP_MODELS[] = {
     {"plant", 0, nullptr, nullptr, {-0.24f, -0.24f, 0.48f, 0.48f}},
     {"painting", 0},
     {"workbench", 0, nullptr, nullptr, {-0.8f, -0.3f, 1.6f, 0.6f}},
+    {"pew", 0, nullptr, nullptr, {-0.88f, -0.25f, 1.76f, 0.5f}},
+    {"altar", 0, "altar_glow", nullptr, {-1, -0.45f, 2, 0.9f}},
+    {"candle_stand", 0, "candle_stand_glow", nullptr,
+     {-0.2f, -0.2f, 0.4f, 0.4f}},
+    {"lectern", 0, nullptr, nullptr, {-0.33f, -0.24f, 0.66f, 0.48f}},
+    {"pea_plants", 0, nullptr, nullptr, {-0.46f, -0.21f, 0.92f, 0.42f}},
+    {"stained_glass", 0, "stained_glass_glow"},
     {"globe", 0, nullptr, "globe_ball", {-0.27f, -0.27f, 0.54f, 0.54f}},
 };
 const size_t PROP_MODEL_COUNT = sizeof(PROP_MODELS) / sizeof(PROP_MODELS[0]);
@@ -47,7 +54,8 @@ const char *const PROP_IDS[] = {
     "bookshelf", "lantern", "desk",         "blackboard", "globe",
     "microscope", "balance", "molecules",
     "table",   "chair",     "sofa",         "workbench",  "plant",
-    "rug",     "painting",
+    "rug",     "painting",  "pew",          "altar",      "candle_stand",
+    "lectern", "pea_plants", "stained_glass",
     "barrel",  "car",       "counter",      "crate",      "tile",
     "pavement", "woodtile", "wall",         "wall_wood",  "tree",
     "player",  "npc",

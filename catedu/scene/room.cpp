@@ -39,7 +39,17 @@ void build_room(Place *place, int floors)
     }
 }
 
-void furnish_room(Place *place, int floors)
+// Where windows go in the south wall
+static const float WINDOWS[] = {-7, -3, 3, 7};
+
+// Whether there's enough wall for a window at `x`
+static bool window_fits(RectI area, float x)
+{
+    return x - 0.9f >= area.pos.x + 1 &&
+           x + 0.9f <= area.pos.x + area.siz.x - 1;
+}
+
+void furnish_room(Place *place, int floors, const char *id)
 {
     RectI area = room_area(floors);
     int left = area.pos.x + 2;
@@ -54,6 +64,61 @@ void furnish_room(Place *place, int floors)
     };
 
     place->place_object({Object::Type::player, 0, 0, (float)middle});
+
+    bool church = strcmp(id, "church") == 0;
+    if (church || strcmp(id, "monastery") == 0)
+    {
+        for (float x : WINDOWS)
+        {
+            if (window_fits(area, x))
+            {
+                put("stained_glass", (int)x, ROOM_SOUTH + 1);
+            }
+        }
+    }
+    if (church)
+    {
+        put("altar", 0, north);
+        put("rug", 0, north - 1);
+        put("lectern", 2, north);
+        put("candle_stand", right, north);
+        put("candle_stand", left, north);
+        // Pews on both sides of the way from the door to the altar
+        for (int y = ROOM_SOUTH + 3; y <= north - 2; y += 2)
+        {
+            for (int x = -6; x <= 8; x += 2)
+            {
+                if (x != 0 && x >= left && x <= right)
+                {
+                    put("pew", x, (float)y);
+                }
+            }
+        }
+        return;
+    }
+    if (strcmp(id, "monastery") == 0)
+    {
+        // A place to copy books by hand, and one to grow peas
+        put("lectern", 2, middle);
+        if (area.siz.x >= 10)
+        {
+            put("bookshelf", right, ROOM_WALL_SIDE);
+        }
+        put("pea_plants", right, north);
+        put("pea_plants", right - 1, north);
+        put("candle_stand", right, (float)middle - 2);
+        put("rug", 1, north - 1);
+        if (area.siz.x >= 12)
+        {
+            put("lectern", 4, middle);
+            put("barrel", left, ROOM_SOUTH + 2);
+            put("table", left, middle);
+            put("chair", left, middle - 1);
+            put("pea_plants", left, north);
+        }
+        return;
+    }
+
     put("table", 2, middle);
     put("chair", 2, middle - 1);
     put("rug", 2, middle + 1);
@@ -173,12 +238,10 @@ void emit_room(GenSink sink, const GenResources &resources, const Place &place)
     GeneratedObject parts = {};
     parts.push_model("room_door", {0, 0, EXIT_DEPTH});
     // Windows are left out where there isn't enough wall.
-    float left = room.area.pos.x + 1.0f;
-    float right = (float)(room.area.pos.x + room.area.siz.x - 1);
-    for (float x : {-7.0f, -3.0f, 3.0f, 7.0f})
+    for (float x : WINDOWS)
     {
-        if (room.area.pos.y != ROOM_SOUTH || x - 0.9f < left ||
-            x + 0.9f > right || covered(x))
+        if (room.area.pos.y != ROOM_SOUTH || !window_fits(room.area, x) ||
+            covered(x))
         {
             continue;
         }

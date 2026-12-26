@@ -280,7 +280,7 @@ void Dispatcher::enter_place(Object *object)
         object->place->interior = true;
 
         build_room(object->place, object->floors);
-        furnish_room(object->place, object->floors);
+        furnish_room(object->place, object->floors, object->id);
     }
 
     world.current = object->place;

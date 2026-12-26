@@ -202,7 +202,7 @@ Playtest Playtest::create(World world)
             obj.place->interior = true;
 
             build_room(obj.place, obj.floors);
-            furnish_room(obj.place, obj.floors);
+            furnish_room(obj.place, obj.floors, obj.id);
         }
     }
 
@@ -532,6 +532,12 @@ void Playtest::step(Input &input, GuiTransition &transition)
                     } else if (strcmp(id, "Teacher") == 0) {
                         snprintf(this->interaction_node.say, sizeof(this->interaction_node.say),
                                  "Teacher: The globe leans because Earth's axis is tilted. That tilt gives us seasons! Give it a spin, then try the blackboard, the balance and the molecule board.");
+                    } else if (strcmp(id, "Priest") == 0) {
+                        snprintf(this->interaction_node.say, sizeof(this->interaction_node.say),
+                                 "Priest: Do you hear the bells? A big bell vibrates slowly, so it rings low. A small one vibrates fast, so it rings high!");
+                    } else if (strcmp(id, "Abbot") == 0) {
+                        snprintf(this->interaction_node.say, sizeof(this->interaction_node.say),
+                                 "Abbot: Gregor Mendel lived in a monastery in Brno. He grew thousands of pea plants, and found out how parents pass on traits like the color of a flower!");
                     } else {
                         snprintf(this->interaction_node.say, sizeof(this->interaction_node.say),
                                  "%s: Hello traveler! Explore the buildings to learn more.", id);
