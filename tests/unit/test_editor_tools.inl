@@ -1464,6 +1464,7 @@ static float lowest_point(const GeneratedObject &object)
         }
 
         Matrix4 matrix = Matrix4::translate(part.pivot) *
+                         Matrix4::rotate_z(-part.tilt) *
                          Matrix4::rotate_x(part.swing) *
                          Matrix4::translate(part.position - part.pivot);
         cgltf_primitive &mesh = raw.data->meshes[0].primitives[0];
@@ -1494,6 +1495,47 @@ TEST(Characters, FeetStayOnTheGround)
         CHECK(fabsf(lowest_point(genmesh_generate_npc({swing, 0}))) < 0.025f);
         CHECK(fabsf(lowest_point(genmesh_generate_animal({swing, 0}))) <
               0.025f);
+    }
+}
+
+TEST(Characters, DancersStayOnTheGroundBetweenHops)
+{
+    for (float beat = 0; beat < 8; beat += 0.25f)
+    {
+        float hop = 0.07f * fabsf(sinf(beat * MATH_PI));
+        float lowest = lowest_point(genmesh_generate_npc({0, 0, 1, beat}));
+        CHECK(fabsf(lowest - hop) < 0.03f);
+    }
+}
+
+TEST(Characters, DanceRepeatsWithoutAJump)
+{
+    CharacterMotion motion = {};
+    motion.dancing = true;
+    for (int i = 0; i < 120; i++)
+    {
+        motion.advance();
+    }
+
+    GeneratedObject last = genmesh_generate_npc(CharacterPose::create(motion, 0));
+    Matrix4 last_matrix = character_matrix(motion);
+    for (int i = 0; i < 300; i++)
+    {
+        motion.advance();
+        GeneratedObject next =
+            genmesh_generate_npc(CharacterPose::create(motion, 0));
+        Matrix4 matrix = character_matrix(motion);
+        Vector3 front = matrix * Vector3{0, 0, 1};
+        CHECK(vector3_dot(front, last_matrix * Vector3{0, 0, 1}) > 0.98f);
+        for (size_t j = 0; j < next.num_components; j++)
+        {
+            CHECK(fabsf(next.components[j].tilt - last.components[j].tilt) <
+                  0.2f);
+            CHECK(vector3_length(next.components[j].position -
+                                    last.components[j].position) < 0.05f);
+        }
+        last = next;
+        last_matrix = matrix;
     }
 }
 
@@ -1562,6 +1604,35 @@ TEST(Playtest, PlayerWalksAndThenStandsStill)
     CHECK(fabsf(player->motion.facing - 90.0f) < 1.0f);
     CHECK(player->motion.walk < 0.01f);
     playtest.destroy();
+}
+
+TEST(Playtest, PlayerDancesUntilTheyDoSomethingElse)
+{
+    for (int key : {SAPP_KEYCODE_F, SAPP_KEYCODE_D, SAPP_KEYCODE_SPACE,
+                    SAPP_KEYCODE_E})
+    {
+        Playtest playtest = run_playtest(SAPP_KEYCODE_F, 60, 60);
+        Object *player = nullptr;
+        for (auto &obj : iter(playtest.world.current->objects))
+        {
+            player = &obj;
+        }
+        REQUIRE_TRUE(player != nullptr);
+        CHECK(player->motion.dancing);
+        CHECK(player->motion.dance > 0.95f);
+        // Towards the camera
+        CHECK(fabsf(fabsf(player->motion.facing) - 180.0f) < 1.0f);
+
+        Input input = {};
+        GuiTransition transition = GuiTransition::create();
+        input.k[key].pressed = input.k[key].held = true;
+        playtest.simulate(input, transition, 1);
+        input = {};
+        playtest.simulate(input, transition, 60);
+        CHECK_FALSE(player->motion.dancing);
+        CHECK(player->motion.dance == 0.0f);
+        playtest.destroy();
+    }
 }
 
 TEST(Playtest, PeopleFaceEachOtherToTalk)

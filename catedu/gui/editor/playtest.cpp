@@ -254,12 +254,14 @@ void Playtest::simulate(Input &input, GuiTransition &transition, int steps)
     this->enter_pending |= input.k[SAPP_KEYCODE_ENTER].pressed ||
                            input.k[SAPP_KEYCODE_E].pressed;
     this->jump_pending |= input.k[SAPP_KEYCODE_SPACE].pressed;
+    this->dance_pending |= input.k[SAPP_KEYCODE_F].pressed;
 
     for (int i = 0; i < steps && !this->current && !closeup_object(); i++)
     {
         step(input, transition);
         this->enter_pending = false;
         this->jump_pending = false;
+        this->dance_pending = false;
     }
 }
 
@@ -311,6 +313,20 @@ void Playtest::step(Input &input, GuiTransition &transition)
         {
             player_object = &obj;
             obj.motion.moved = movement;
+
+            if (vector2_length(movement) > 0 || player_vz != 0 || enter)
+            {
+                obj.motion.dancing = false;
+            }
+            else if (this->dance_pending)
+            {
+                obj.motion.dancing = !obj.motion.dancing;
+                if (obj.motion.dancing)
+                {
+                    // Dance for the camera, which looks the other way inside.
+                    obj.motion.face({0, world.current->interior ? 1.0f : -1.0f});
+                }
+            }
         }
     }
     player.area.pos.x += movement.x;
@@ -1340,7 +1356,7 @@ void Playtest::update(UiPass &user, Input &input, EditorCamera &camera,
                                   : "Location: Greenville Outdoors";
         label(user, loc_str, {1.0f, 1.0f}, UiMakeBrush::make_solid(0xAADDFFFF));
 
-        label(user, "Controls: WASD/Arrows Move | Space Jump | E/Enter Interact",
+        label(user, "Controls: WASD/Arrows Move | Space Jump | F Dance | E/Enter Interact",
               {0.9f, 0.9f}, UiMakeBrush::make_solid(0xAAAAAAFF));
 
         if (this->player != NULL_ID && this->world.current && !closeup_object())
@@ -1409,6 +1425,7 @@ void Playtest::update(UiPass &user, Input &input, EditorCamera &camera,
     {
         this->enter_pending = false;
         this->jump_pending = false;
+        this->dance_pending = false;
 
         ScriptNode *parent = this->current->parent;
 

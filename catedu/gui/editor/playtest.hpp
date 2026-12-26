@@ -87,6 +87,7 @@ struct Playtest
     // Key presses waiting for the next step, some frames don't have any.
     bool enter_pending = false;
     bool jump_pending = false;
+    bool dance_pending = false;
 
     GlobeCloseup closeup = {};
     BoardCloseup board_closeup = {};

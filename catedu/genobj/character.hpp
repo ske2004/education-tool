@@ -12,6 +12,10 @@ struct CharacterMotion
     float stride;
     // How wide the legs swing: 0 when standing and 1 when running.
     float walk;
+    // Whether it dances, how much of the dance shows, from 0 to 1, and how many
+    // beats into the dance it is.
+    bool dancing;
+    float dance, beat;
 
     void face(Vector2 direction);
     // Moves the body by one simulation step.
@@ -25,6 +29,8 @@ struct CharacterPose
     float swing;
     // How far the arms are lifted in a jump, from 0 to 1.
     float lift;
+    // How much of the dance shows, from 0 to 1, and the beat it's at.
+    float dance, beat;
 
     static CharacterPose create(const CharacterMotion &motion, float height);
 };
@@ -34,7 +40,7 @@ struct CharacterPose
 float character_ground_offset(float leg_length, float heel, float toe,
                               float swing);
 
-// Turns a model from facing +Z to the direction.
+// Turns a model from facing +Z to the direction, and further in a dance spin.
 Matrix4 character_matrix(const CharacterMotion &motion);
 
 struct PersonLook

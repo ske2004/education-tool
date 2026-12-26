@@ -8,6 +8,11 @@
 #define MAX_STRIDE_PER_STEP 0.33f
 // Moving this far in a step is running.
 #define RUN_DISTANCE 0.12f
+// 120 beats per minute, with 60 steps per second
+#define BEATS_PER_STEP (1.0f / 30.0f)
+// The dance repeats after this many beats. It has to be even, because every
+// other beat goes to the other side.
+#define DANCE_BEATS 8
 
 void CharacterMotion::face(Vector2 direction)
 {
@@ -33,6 +38,17 @@ void CharacterMotion::advance()
     stride = fmodf(
         stride + min(distance / CYCLE_LENGTH * MATH_TAU, MAX_STRIDE_PER_STEP),
         MATH_TAU);
+
+    // The dance freezes while it fades out, and the next one starts over.
+    dance += ((dancing ? 1.0f : 0.0f) - dance) * 0.15f;
+    if (dancing)
+    {
+        beat = fmodf(beat + BEATS_PER_STEP, DANCE_BEATS);
+    }
+    else if (dance < 0.01f)
+    {
+        dance = beat = 0;
+    }
 }
 
 CharacterPose CharacterPose::create(const CharacterMotion &motion, float height)
@@ -40,7 +56,7 @@ CharacterPose CharacterPose::create(const CharacterMotion &motion, float height)
     float lift = clamp(height / 0.5f, 0.0f, 1.0f);
     float swing =
         sinf(motion.stride) * motion.walk * MAX_SWING_DEG * MATH_DEG_TO_RAD;
-    return {lerp(swing, 0.45f, lift), lift};
+    return {lerp(swing, 0.45f, lift), lift, motion.dance, motion.beat};
 }
 
 float character_ground_offset(float leg_length, float heel, float toe,
@@ -52,9 +68,20 @@ float character_ground_offset(float leg_length, float heel, float toe,
            max(heel, toe) * fabsf(sinf(swing));
 }
 
+// Goes smoothly from 0 at `from` to 1 at `to`.
+static float ease(float from, float to, float value)
+{
+    float t = clamp((value - from) / (to - from), 0.0f, 1.0f);
+    return t * t * (3 - 2 * t);
+}
+
 Matrix4 character_matrix(const CharacterMotion &motion)
 {
-    return Matrix4::rotate_y(-motion.facing * MATH_DEG_TO_RAD);
+    // The dance ends with a spin. When it's cut short, the body turns back the
+    // shorter way.
+    float spin = 360.0f * ease(6, DANCE_BEATS, motion.beat);
+    float yaw = motion.facing + remainderf(spin, 360.0f) * motion.dance;
+    return Matrix4::rotate_y(-yaw * MATH_DEG_TO_RAD);
 }
 
 static const Color SKINS[] = {
@@ -135,47 +162,137 @@ PersonLook find_person_look(const char *id, unsigned seed)
     return look;
 }
 
+#define LEG_LENGTH 0.6f
+
+// Angles of a limb in radians, see `GeneratedObjectComponent`
+struct Limb
+{
+    float swing, tilt;
+
+    Limb mix(Limb other, float amount) const
+    {
+        return {lerp(swing, other.swing, amount),
+                lerp(tilt, other.tilt, amount)};
+    }
+};
+
+// The first limb of each pair is on the -X side.
+struct Limbs
+{
+    Limb legs[2], arms[2];
+    // How far the hips are to the +X side and above where the legs put them
+    float hips, hop;
+    // The tilt of everything above the hips
+    float lean;
+};
+
+// Four beats of pointing up to one side and the other, then two of kicking to
+// the sides, and two of spinning with the arms up.
+static Limbs find_dance_limbs(float beat)
+{
+    // Goes to the +X side, back, to the -X side and back in two beats.
+    float sway = sinf(beat * MATH_PI);
+    float kicking = ease(3.5f, 4.5f, beat) - ease(5.5f, 6.5f, beat);
+    float spinning = ease(5.5f, 6.5f, beat) - ease(7.25f, DANCE_BEATS, beat);
+
+    Limbs limbs = {};
+    limbs.hips = 0.08f * sway * (1 - kicking) * (1 - spinning);
+    limbs.hop = 0.07f * fabsf(sway);
+    limbs.lean = lerp(-0.12f, 0.16f, kicking) * sway * (1 - spinning);
+
+    for (int i = 0; i < 2; i++)
+    {
+        float side = i == 0 ? -1.0f : 1.0f;
+        float toward = sway * side;
+
+        // The feet stay where they are while the hips sway.
+        float step = atanf((0.05f * side - limbs.hips) / LEG_LENGTH);
+        float kick = 0.6f * max(toward, 0.0f) * side;
+        limbs.legs[i].tilt = lerp(step, kick, kicking);
+
+        Limb point = {-0.25f * toward, 1.4f + 1.05f * toward};
+        Limb balance = {0, 1.35f - 0.35f * toward};
+        Limb up = {0, 2.6f};
+        limbs.arms[i] = point.mix(balance, kicking).mix(up, spinning);
+        limbs.arms[i].tilt *= side;
+    }
+    return limbs;
+}
+
+// How far below the hip the lowest point of a leg's shoe is. The numbers are
+// the size of the model person_shoe.
+static float leg_reach(Limb leg)
+{
+    float end = leg.swing > 0 ? 0.17f : 0.25f;
+    float reach = LEG_LENGTH * cosf(leg.swing) + end * fabsf(sinf(leg.swing));
+    return reach * cosf(leg.tilt) + 0.145f * fabsf(sinf(leg.tilt));
+}
+
 GeneratedObject genmesh_generate_person(const PersonLook &look,
                                         CharacterPose pose)
 {
-    GeneratedObject person = {};
-    // The size of the shoe in the model person_shoe
-    float ground = character_ground_offset(0.6f, 0.17f, 0.25f, pose.swing);
-
-    for (float side : {-1.0f, 1.0f})
+    Limbs limbs = find_dance_limbs(pose.beat);
+    float dance = pose.dance * (1 - pose.lift);
+    for (int i = 0; i < 2; i++)
     {
         // Each arm swings against the leg on its side.
-        Vector3 hip = {0.16f * side, 0.6f + ground, 0};
-        float leg = pose.swing * side;
-        person.push_model("person_leg", hip, look.trousers);
-        person.swing_last(hip, leg);
-        person.push_model("person_shoe", hip, look.shoes);
-        person.swing_last(hip, leg);
-
-        Vector3 shoulder = {0.42f * side, 1.29f + ground, 0};
-        float arm = lerp(-pose.swing * side, 2.6f, pose.lift);
-        person.push_model("person_sleeve", shoulder, look.shirt);
-        person.swing_last(shoulder, arm);
-        person.push_model("person_hand", shoulder, look.skin);
-        person.swing_last(shoulder, arm);
+        float side = i == 0 ? -1.0f : 1.0f;
+        Limb leg = {pose.swing * side, 0};
+        Limb arm = {lerp(-pose.swing * side, 2.6f, pose.lift), 0};
+        limbs.legs[i] = leg.mix(limbs.legs[i], dance);
+        limbs.arms[i] = arm.mix(limbs.arms[i], dance);
     }
 
-    Vector3 body = {0, ground, 0};
-    Vector3 head = {0, 1.42f + ground, 0};
-    person.push_model("person_torso", body, look.shirt);
-    person.push_model("person_head", head, look.skin);
-    person.push_model("person_face", head);
-    person.push_model(look.hair_model, head, look.hair);
+    float reach = max(leg_reach(limbs.legs[0]), leg_reach(limbs.legs[1]));
+    Vector3 hips = {limbs.hips * dance, reach + limbs.hop * dance, 0};
+    float lean = limbs.lean * dance;
+    // Where a point above the hips goes when the body leans
+    auto above_hips = [&](float x, float y) {
+        return hips + Vector3{x * cosf(lean) - y * sinf(lean),
+                              x * sinf(lean) + y * cosf(lean), 0};
+    };
+
+    GeneratedObject person = {};
+    auto push_limb = [&](const char *model, Vector3 joint, Color color,
+                         Limb limb) {
+        person.push_model(model, joint, color);
+        person.swing_last(joint, limb.swing);
+        person.tilt_last(joint, limb.tilt);
+    };
+    for (int i = 0; i < 2; i++)
+    {
+        float side = i == 0 ? -1.0f : 1.0f;
+        Vector3 hip = hips + Vector3{0.16f * side, 0, 0};
+        push_limb("person_leg", hip, look.trousers, limbs.legs[i]);
+        push_limb("person_shoe", hip, look.shoes, limbs.legs[i]);
+
+        Vector3 shoulder = above_hips(0.42f * side, 1.29f - LEG_LENGTH);
+        push_limb("person_sleeve", shoulder, look.shirt, limbs.arms[i]);
+        push_limb("person_hand", shoulder, look.skin, limbs.arms[i]);
+    }
+
+    auto push_upper = [&](const char *model, Vector3 position, Color color) {
+        person.push_model(model, position, color);
+        person.tilt_last(position, lean);
+    };
+    const Color plain = Color::hex(0xFFFFFFFF);
+    // The models of the body start at the ground, and those of the head at the
+    // neck.
+    Vector3 body = above_hips(0, -LEG_LENGTH);
+    Vector3 head = above_hips(0, 1.42f - LEG_LENGTH);
+    push_upper("person_torso", body, look.shirt);
+    push_upper("person_head", head, look.skin);
+    push_upper("person_face", head, plain);
+    push_upper(look.hair_model, head, look.hair);
     if (look.head_extra)
     {
-        person.push_model(look.head_extra, head);
+        push_upper(look.head_extra, head, plain);
     }
     if (look.body_extra)
     {
         bool colored = look.body_extra_color.a != 0;
-        person.push_model(look.body_extra, body,
-                          colored ? look.body_extra_color
-                                  : Color::hex(0xFFFFFFFF));
+        push_upper(look.body_extra, body,
+                   colored ? look.body_extra_color : plain);
     }
 
     return person;
