@@ -19,10 +19,11 @@
 #endif
 
 // Include OpenGL headers for glReadPixels + framebuffer functions.
-// Windows renders with D3D11, so there is no GL readback there.
+// Windows renders with D3D11, so there is no readback there, and macOS renders
+// with Metal.
 #if defined(_WIN32)
 #elif defined(__APPLE__)
-#include <OpenGL/gl3.h>
+#include "catedu/sys/metal_readback.hpp"
 #elif defined(__EMSCRIPTEN__)
 #include <GLES3/gl3.h>
 #else
@@ -63,8 +64,8 @@ void ViewportServer::init()
 
     // Set up camera: 45-degree pitch looking at origin, zoomed out
     camera = Camera::init(60.0f);
-    camera.position = {0.0f, 8.0f, 8.0f};
-    camera.pitch = 45.0f;
+    camera.position = {0.0f, 8.0f, -8.0f};
+    camera.pitch = -45.0f;
     camera.yaw = 0.0f;
     camera.set_aspect((float)width / (float)height);
 
@@ -119,6 +120,15 @@ void ViewportServer::destroy_offscreen()
 
 void ViewportServer::frame()
 {
+    // Metal only runs a frame's commands after this function returns, so each
+    // frame is sent at the start of the next one. It has to happen before a
+    // resize command replaces the image.
+    if (frame_ready)
+    {
+        send_frame();
+        frame_ready = false;
+    }
+
     poll_stdin();
 
     if (should_quit)
@@ -152,7 +162,7 @@ void ViewportServer::frame()
         sg_end_pass();
     }
 
-    send_frame();
+    frame_ready = true;
 }
 
 void ViewportServer::send_frame()
@@ -160,6 +170,8 @@ void ViewportServer::send_frame()
 #ifdef _WIN32
     // Unreachable: init() exits on Windows.
     return;
+#elif defined(__APPLE__)
+    metal_read_pixels(color_img, width, height, pixels);
 #else
     // Read pixels from offscreen FBO via GL
     sg_gl_image_info gl_info = sg_gl_query_image_info(color_img);
@@ -173,7 +185,6 @@ void ViewportServer::send_frame()
     glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glDeleteFramebuffers(1, &fbo);
-#endif
 
     // Flip vertically (OpenGL reads bottom-up)
     int row_bytes = width * 4;
@@ -185,6 +196,7 @@ void ViewportServer::send_frame()
         memcpy(top, bot, row_bytes);
         memcpy(bot, flip_row, row_bytes);
     }
+#endif
 
     // Write binary frame: [u32 width][u32 height][u32 size][pixels]
     uint32_t header[3];

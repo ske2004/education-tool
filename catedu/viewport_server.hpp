@@ -28,6 +28,9 @@ struct ViewportServer : SokolSetup
     uint8_t *pixels = nullptr;
     uint8_t *flip_row = nullptr;
 
+    // Whether a frame was rendered but not sent yet
+    bool frame_ready = false;
+
     // Original stdout fd (saved before redirect)
     int frame_fd = -1;
 

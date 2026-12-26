@@ -153,6 +153,14 @@ class Viewport:
 
     def close(self) -> None:
         """Closes the viewport server process."""
+        # The server may be waiting for somebody to read its next frame, and it
+        # only stops if the pipe is closed.
+        if self._process.stdout:
+            try:
+                self._process.stdout.close()
+            except OSError:
+                pass
+
         if self._process.poll() is None:
             try:
                 self._send({"cmd": "quit"})
@@ -173,12 +181,6 @@ class Viewport:
                     self._process.wait(timeout=2)
                 except subprocess.TimeoutExpired:
                     self._process.kill()
-
-        if self._process.stdout:
-            try:
-                self._process.stdout.close()
-            except OSError:
-                pass
 
     def _send(self, payload: dict) -> None:
         """Sends a JSON command line to the server via stdin."""
