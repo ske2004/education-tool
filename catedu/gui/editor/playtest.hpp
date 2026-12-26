@@ -72,6 +72,9 @@ struct PuzzleCloseup
     bool at(const char *id) const;
 };
 
+// What the player learns from looking at a prop, or null when that's nothing
+const char *prop_fact(const char *id);
+
 struct Playtest
 {
     TableId player;

@@ -495,7 +495,15 @@ void Playtest::step(Input &input, GuiTransition &transition)
                     world.player_inventory.add_item("Coin", "Earned from work.", 5);
                 }
             } else if (closest_interactable->type == Object::Type::prop) {
-                if (strcmp(closest_interactable->id, "blackboard") == 0)
+                if (const char *fact = prop_fact(closest_interactable->id))
+                {
+                    this->interaction_node = {};
+                    this->interaction_node.type = ScriptNode::Type::say;
+                    snprintf(this->interaction_node.say,
+                             sizeof(this->interaction_node.say), "%s", fact);
+                    this->current = &this->interaction_node;
+                }
+                else if (strcmp(closest_interactable->id, "blackboard") == 0)
                     look_at_board(closest_interactable);
                 else if (strcmp(closest_interactable->id, "globe") == 0)
                     look_at_globe(closest_interactable);
@@ -539,6 +547,9 @@ void Playtest::step(Input &input, GuiTransition &transition)
                     } else if (strcmp(id, "Abbot") == 0) {
                         snprintf(this->interaction_node.say, sizeof(this->interaction_node.say),
                                  "Abbot: Gregor Mendel lived in a monastery in Brno. He grew thousands of pea plants, and found out how parents pass on traits like the color of a flower. Try it with the peas!");
+                    } else if (strcmp(id, "Gardener") == 0) {
+                        snprintf(this->interaction_node.say, sizeof(this->interaction_node.say),
+                                 "Gardener: Which part of a plant do we eat? Of some it's the root, of others the leaves or the fruit. Look at the garden beds to find out, and don't miss the bees!");
                     } else {
                         snprintf(this->interaction_node.say, sizeof(this->interaction_node.say),
                                  "%s: Hello traveler! Explore the buildings to learn more.", id);
@@ -624,6 +635,38 @@ bool Playtest::can_stand(Vector2i point)
     return blocked.count({point.x, point.y}) == 0;
 }
 
+const char *prop_fact(const char *id)
+{
+    static const char *const FACTS[][2] = {
+        {"carrot_bed",
+         "A carrot is a root! The plant stores sugar in it during its first "
+         "year, and uses it to make flowers in the second one."},
+        {"cabbage_bed",
+         "A cabbage is a huge bud: leaves wrapped tightly around a short stem. "
+         "Broccoli and kale are the same species!"},
+        {"tomato_bed",
+         "Tomatoes are fruits! A fruit grows from a flower and has the seeds "
+         "inside. Cucumbers and peppers are fruits too."},
+        {"flower_bed",
+         "Flowers attract insects with their colors and smells. The insects "
+         "carry pollen from one flower to another, so that seeds can grow."},
+        {"sunflowers",
+         "Young sunflowers follow the sun from east to west every day. When "
+         "they're fully grown, they stop and mostly face east."},
+        {"beehive",
+         "Bees turn nectar from flowers into honey. In its whole life, a "
+         "worker bee makes only about a twelfth of a teaspoon!"},
+    };
+    for (auto &fact : FACTS)
+    {
+        if (strcmp(fact[0], id) == 0)
+        {
+            return fact[1];
+        }
+    }
+    return nullptr;
+}
+
 // What the player can do with a prop, or null when that's nothing
 static const char *prop_hint(const char *id)
 {
@@ -633,6 +676,12 @@ static const char *prop_hint(const char *id)
         {"balance", "Solve balance puzzles"},
         {"molecules", "Build molecules"},
         {"pea_plants", "Cross pea plants"},
+        {"carrot_bed", "Look at the carrots"},
+        {"cabbage_bed", "Look at the cabbages"},
+        {"tomato_bed", "Look at the tomatoes"},
+        {"flower_bed", "Look at the flowers"},
+        {"sunflowers", "Look at the sunflowers"},
+        {"beehive", "Watch the bees"},
     };
     for (auto &hint : HINTS)
     {

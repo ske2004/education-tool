@@ -46,6 +46,17 @@ const PropModel PROP_MODELS[] = {
     {"pea_plants", 0, nullptr, nullptr, {-0.46f, -0.21f, 0.92f, 0.42f},
      "pea_plants_idle"},
     {"stained_glass", 0, "stained_glass_glow"},
+    {"carrot_bed", 0, nullptr, nullptr, {-0.87f, -0.42f, 1.74f, 0.84f}},
+    {"cabbage_bed", 0, nullptr, nullptr, {-0.87f, -0.42f, 1.74f, 0.84f}},
+    {"tomato_bed", 0, nullptr, nullptr, {-0.87f, -0.42f, 1.74f, 0.84f}},
+    {"flower_bed", 0, nullptr, nullptr, {-0.87f, -0.42f, 1.74f, 0.84f}},
+    {"sunflowers", 0, nullptr, nullptr, {-0.87f, -0.42f, 1.74f, 0.84f}},
+    {"hedge", 0, nullptr, nullptr, {-0.5f, -0.5f, 1, 1}},
+    // People walk under the arch, between the hedges next to it.
+    {"garden_arch", 0},
+    {"garden_path", 0},
+    {"beehive", 0, nullptr, nullptr, {-0.3f, -0.26f, 0.6f, 0.52f}},
+    {"scarecrow", 0, nullptr, nullptr, {-0.2f, -0.15f, 0.4f, 0.3f}},
     {"globe", 0, nullptr, "globe_ball", {-0.27f, -0.27f, 0.54f, 0.54f}},
 };
 const size_t PROP_MODEL_COUNT = sizeof(PROP_MODELS) / sizeof(PROP_MODELS[0]);
@@ -57,6 +68,8 @@ const char *const PROP_IDS[] = {
     "table",   "chair",     "sofa",         "workbench",  "plant",
     "rug",     "painting",  "pew",          "altar",      "candle_stand",
     "lectern", "pea_plants", "stained_glass",
+    "carrot_bed", "cabbage_bed", "tomato_bed", "flower_bed", "sunflowers",
+    "hedge",   "garden_arch", "garden_path", "beehive",   "scarecrow",
     "barrel",  "car",       "counter",      "crate",      "tile",
     "pavement", "woodtile", "wall",         "wall_wood",  "tree",
     "player",  "npc",

@@ -2443,6 +2443,58 @@ TEST(Playtest, PuzzlesOpenAtTheirProps)
     }
 }
 
+TEST(Playtest, GardenPlantsTeachSomething)
+{
+    for (size_t i = 0; i < PROP_ID_COUNT; i++)
+    {
+        const char *fact = prop_fact(PROP_IDS[i]);
+        if (!fact)
+        {
+            continue;
+        }
+
+        World world = World::create();
+        world.first->place_object({Object::Type::player, 0, 0, 0});
+        Object prop = {Object::Type::prop, 0, 2, 0};
+        strcpy(prop.id, PROP_IDS[i]);
+        world.first->place_object(prop);
+        Playtest playtest = Playtest::create(world);
+        playtest.current = nullptr;
+        GuiTransition transition = GuiTransition::create();
+        Input input = {};
+        input.k[SAPP_KEYCODE_E].pressed = true;
+        playtest.simulate(input, transition, 1);
+        REQUIRE_TRUE(playtest.current != nullptr);
+        // The whole text fits.
+        CHECK_STREQ(playtest.current->say, fact);
+        playtest.destroy();
+    }
+    CHECK_TRUE(prop_fact("beehive"));
+    CHECK_FALSE(prop_fact("barrel"));
+}
+
+TEST(Playtest, PlayerCanWalkAroundTheGarden)
+{
+    Dispatcher disp = generate_sample_world();
+    Playtest playtest = Playtest::create(disp.world.clone());
+    auto walkable = [&](Vector2i from, Vector2i to) {
+        return !find_path([&](Vector2i point) { return playtest.can_stand(point); },
+                          from, to)
+                    .empty();
+    };
+    // In through the arch, to both sides of the garden, but not through a hedge
+    CHECK(playtest.can_stand({30, 12}));
+    CHECK_FALSE(playtest.can_stand({27, 12}));
+    CHECK(walkable({20, 10}, {30, 13}));
+    for (Vector2i point : {Vector2i{28, 15}, {28, 17}, {28, 19}, {32, 15},
+                           {32, 17}, {32, 19}})
+    {
+        CHECK(walkable({30, 13}, point));
+    }
+    playtest.destroy();
+    disp.destroy();
+}
+
 TEST(Playtest, EverythingToLearnFromCanBeUsed)
 {
     Dispatcher disp = generate_sample_world();

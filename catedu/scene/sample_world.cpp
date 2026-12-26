@@ -52,6 +52,55 @@ static void furnish(Place *place, const Furniture (&furniture)[N])
     }
 }
 
+// A garden with hedges around it, east of the monastery
+static void plant_garden(Place *outdoor)
+{
+    const int WEST = 26, EAST = 34, SOUTH = 12, NORTH = 21, MIDDLE = 30;
+    auto put = [&](const char *id, int x, int y) {
+        Furniture item[] = {{id, (float)x, (float)y}};
+        furnish(outdoor, item);
+    };
+
+    for (int x = WEST; x <= EAST; x++)
+    {
+        put("hedge", x, NORTH);
+        if (x < MIDDLE - 1 || x > MIDDLE + 1)
+        {
+            put("hedge", x, SOUTH);
+        }
+    }
+    for (int y = SOUTH + 1; y < NORTH; y++)
+    {
+        put("hedge", WEST, y);
+        put("hedge", EAST, y);
+    }
+
+    // From the door of the monastery, through the arch, to the scarecrow
+    for (int y = SOUTH - 1; y > SOUTH - 3; y--)
+    {
+        put("garden_path", 20, y);
+        put("garden_path", MIDDLE, y);
+    }
+    for (int x = 21; x < MIDDLE; x++)
+    {
+        put("garden_path", x, SOUTH - 2);
+    }
+    put("garden_arch", MIDDLE, SOUTH);
+    for (int y = SOUTH + 1; y < NORTH - 1; y++)
+    {
+        put("garden_path", MIDDLE, y);
+    }
+
+    furnish(outdoor,
+            {{"carrot_bed", 28, 14},  {"flower_bed", 32, 14},
+             {"cabbage_bed", 28, 16}, {"pea_plants", 32, 16},
+             {"tomato_bed", 28, 18},  {"sunflowers", 32, 18},
+             {"scarecrow", 30, 20},   {"beehive", 27, 20},
+             {"beehive", 28, 20},     {"bench", 32, 20},
+             {"barrel", 33, 20}});
+    place_with_id(outdoor, Object::Type::npc, 31, 15, "Gardener");
+}
+
 Dispatcher generate_sample_world()
 {
     Dispatcher disp = Dispatcher::create();
@@ -163,6 +212,8 @@ Dispatcher generate_sample_world()
     }
     place_with_id(church_interior, Object::Type::npc, -2, -3, "Priest");
     place_with_id(monastery_interior, Object::Type::npc, 3, -4, "Abbot");
+
+    plant_garden(outdoor);
 
     // === Trees and Grass ===
     outdoor->place_object({Object::Type::tree, 0, 6, 10});
@@ -298,7 +349,7 @@ Dispatcher generate_sample_world()
     ScriptNode *monastery_event = script->create_place_event(monastery_interior);
     ScriptNode *monastery_say = script->append_node(ScriptNode::Type::say, monastery_event);
     strcpy(monastery_say->say,
-        "Before the printing press, monks copied books by hand, and a big one could take a year or more. Talk to the Abbot, then try the pea plants!");
+        "Before the printing press, monks copied books by hand, and a big one could take a year or more. Talk to the Abbot, try the peas, then see the garden!");
 
     disp.dirty = true;
     return disp;

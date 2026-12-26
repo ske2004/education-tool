@@ -63,6 +63,9 @@ PALETTE = {
     "fabric_red": 0xA63D40FF,
     "copper": 0x5FA58AFF,
     "purple": 0x9A4FC0FF,
+    "carrot": 0xF0882EFF,
+    "cabbage": 0x9CCB6BFF,
+    "straw": 0xDDBB5CFF,
 }
 CELLS = 8  # The palette is a grid of CELLS x CELLS colors...
 CELL_PX = 8  # ...each a square this wide, so filtering doesn't mix them.
@@ -1649,6 +1652,177 @@ def pea_plants_idle(b):
         b.ball((x + 0.05, 0.16 + tall, 0.08), (0.045, 0.04, 0.04), "white" if i == 3 else "purple")
 
 
+def garden_soil(b):
+    """A raised bed, with soil at 0.24."""
+    b.box((0, 0.12, 0), (1.7, 0.24, 0.8), "wood")
+    b.box((0, 0.23, 0), (1.6, 0.05, 0.7), "soil", bevel=0)
+    for x in (-0.83, 0.83):
+        for z in (-0.38, 0.38):
+            b.box((x, 0.15, z), (0.09, 0.3, 0.09), "wood_dark")
+
+
+def carrot_bed(b):
+    garden_soil(b)
+    for row in range(2):
+        for i in range(6):
+            x, z = -0.65 + i * 0.26, -0.17 + row * 0.34
+            b.tube((x, 0.24, z), (x, 0.31, z), 0.055, "carrot", end_radius=0.04, sides=8)
+            for k in range(5):
+                turn = math.tau * k / 5 + i
+                b.tube(
+                    (x, 0.3, z), (x + 0.1 * math.cos(turn), 0.52, z + 0.1 * math.sin(turn)),
+                    0.012, "leaf_light" if k % 2 else "leaf", end_radius=0.03, sides=5,
+                )  # fmt: skip
+
+
+def cabbage_bed(b):
+    garden_soil(b)
+    for row in range(2):
+        for i in range(4):
+            x, z = -0.6 + i * 0.4, -0.17 + row * 0.34
+            for k in range(6):
+                turn = math.tau * k / 6 + i
+                b.ball(
+                    (x + 0.1 * math.cos(turn), 0.3, z + 0.1 * math.sin(turn)),
+                    (0.09, 0.06, 0.09), "leaf_light" if k % 2 else "leaf",
+                )  # fmt: skip
+            b.ball((x, 0.35, z), (0.12, 0.11, 0.12), "cabbage", detail=2)
+
+
+def tomato_bed(b):
+    garden_soil(b)
+    for i in range(4):
+        x = -0.6 + i * 0.4
+        b.tube((x, 0.24, 0), (x, 1.2, 0), 0.018, "wood_dark", sides=6)
+        for k in range(6):
+            turn, y = k * 2.4 + i, 0.42 + k * 0.13
+            dx, dz = math.cos(turn), math.sin(turn)
+            b.ball((x + dx * 0.08, y, dz * 0.1), (0.13, 0.08, 0.13), "leaf" if k % 2 else "leaf_light")
+            if k < 5:
+                b.ball(
+                    (x - dx * 0.12, y - 0.02, -dz * 0.17), (0.06, 0.055, 0.06),
+                    "leaf_light" if k == 4 else "book_red", detail=2,
+                )  # fmt: skip
+
+
+def flower_bed(b):
+    garden_soil(b)
+    colors = ("petal", "white", "purple", "petal_center", "book_red")
+    for row in range(3):
+        for i in range(6):
+            x, z = -0.68 + i * 0.26 + (row % 2) * 0.07, -0.22 + row * 0.22
+            y = 0.44 + (i * 2 + row) % 3 * 0.06
+            b.ball((x, 0.28, z), (0.1, 0.07, 0.1), "leaf")
+            b.tube((x, 0.25, z), (x, y, z), 0.012, "leaf_light", sides=5)
+            color = colors[(i + row * 2) % 5]
+            for k in range(5):
+                turn = math.tau * k / 5
+                b.ball((x + 0.05 * math.cos(turn), y, z + 0.05 * math.sin(turn)), (0.04, 0.022, 0.04), color)
+            b.ball((x, y + 0.015, z), (0.028, 0.022, 0.028), "carrot" if color == "petal_center" else "petal_center")
+
+
+def sunflowers(b):
+    garden_soil(b)
+    for i in range(4):
+        x, top = -0.6 + i * 0.4, (1.3, 1.5, 1.2, 1.42)[i]
+        b.tube((x, 0.24, 0), (x, top, 0), 0.025, "leaf", sides=6)
+        for k, y in enumerate((0.5, 0.75, 1.0)):
+            b.ball((x + (0.1 if k % 2 else -0.1), y, 0), (0.12, 0.03, 0.08), "leaf_light")
+        for side in SIDES:  # One on each side, see SIDES
+            for k in range(12):
+                turn = math.tau * k / 12
+                b.ball(
+                    (x + 0.14 * math.cos(turn), top + 0.14 * math.sin(turn), side * 0.04),
+                    (0.05, 0.05, 0.02), "petal_center",
+                )  # fmt: skip
+            b.tube((x, top, 0), (x, top, side * 0.075), 0.11, "wood_dark", sides=14)
+
+
+def hedge(b):
+    # Fills its tile, so that it can go on in every direction
+    b.box((0, 0.42, 0), (1, 0.84, 1), "leaf", bevel=0)
+    for i in range(14):
+        turn, reach = i * 2.4, 0.1 + 0.025 * i
+        b.ball(
+            (math.cos(turn) * reach, 0.83, math.sin(turn) * reach),
+            (0.13, 0.06, 0.13), "leaf_light" if i % 3 else "leaf",
+        )  # fmt: skip
+    for side in SIDES:
+        for i in range(7):
+            along, y = -0.4 + i * 0.135, 0.2 + (i * 3 % 5) * 0.12
+            b.ball((along, y, side * 0.49), (0.09, 0.07, 0.035), "leaf_light")
+            b.ball((side * 0.49, y, along), (0.035, 0.07, 0.09), "leaf_light")
+
+
+def garden_arch(b):
+    # Stands between two hedges that are 3 tiles apart
+    garden_path(b)
+    points = [(-1.4, 0), (-1.4, 1.5)] + [
+        (-1.4 * math.cos(math.pi * i / 10), 1.5 + 0.8 * math.sin(math.pi * i / 10))
+        for i in range(1, 10)
+    ] + [(1.4, 1.5), (1.4, 0)]  # fmt: skip
+    for z in (-0.2, 0.2):
+        for (x0, y0), (x1, y1) in zip(points, points[1:]):
+            b.tube((x0, y0, z), (x1, y1, z), 0.035, "white", sides=8)
+    for x, y in points[1:-1]:
+        b.tube((x, y, -0.2), (x, y, 0.2), 0.025, "white", sides=6)
+    for i in range(30):  # Roses climb over it
+        way = i / 29 * (len(points) - 1)
+        k = min(int(way), len(points) - 2)
+        (x0, y0), (x1, y1) = points[k], points[k + 1]
+        x, y = x0 + (x1 - x0) * (way - k), y0 + (y1 - y0) * (way - k)
+        y = max(y, 0.1)
+        z = 0.2 * math.sin(i * 2.4)
+        b.ball((x, y, z), (0.11, 0.1, 0.13), "leaf" if i % 2 else "leaf_light")
+        if i % 2:
+            for side in SIDES:
+                b.ball((x, y + 0.02, side * 0.27), (0.065, 0.065, 0.05), "petal" if i % 4 == 1 else "fabric_red")
+
+
+def garden_path(b):
+    for x, z, size in ((-0.22, -0.26, 0.2), (0.24, -0.2, 0.22), (-0.24, 0.22, 0.23), (0.22, 0.27, 0.19)):
+        b.tube((x, 0, z), (x, 0.035, z), size, "stone", end_radius=size * 0.93, sides=9)
+
+
+def beehive(b):
+    for x in (-0.2, 0.2):
+        for z in (-0.16, 0.16):
+            b.box((x, 0.11, z), (0.06, 0.22, 0.06), "wood_dark")
+    b.box((0, 0.24, 0), (0.6, 0.05, 0.52), "wood_dark")
+    for i, color in enumerate(("white", "petal_center", "white")):
+        b.box((0, 0.37 + i * 0.22, 0), (0.5, 0.2, 0.42), color)
+        for side in SIDES:
+            b.box((0, 0.4 + i * 0.22, side * 0.212), (0.14, 0.03, 0.01), "wood_dark", bevel=0)
+    b.box((0, 0.94, 0), (0.58, 0.06, 0.5), "metal")
+    for side in SIDES:
+        b.box((0, 0.285, side * 0.213), (0.3, 0.03, 0.01), "ink", bevel=0)
+        for x, y in ((-0.17, 0.48), (0.2, 0.68), (0.05, 0.34)):  # Bees
+            b.ball((x, y, side * 0.235), (0.03, 0.022, 0.022), "petal_center")
+            b.ball((x + 0.02, y, side * 0.235), (0.014, 0.024, 0.024), "ink")
+            b.ball((x, y + 0.025, side * 0.235), (0.018, 0.012, 0.024), "white")
+
+
+def scarecrow(b):
+    b.tube((0, 0, 0), (0, 1.5, 0), 0.035, "wood_dark", sides=8)
+    b.tube((-0.6, 1.1, 0), (0.6, 1.1, 0), 0.03, "wood_dark", sides=8)
+    b.soft_box((0, 0.92, 0), (0.4, 0.56, 0.24), "fabric_red", 0.05)
+    b.box((0, 0.76, 0), (0.42, 0.06, 0.26), "wood_dark")
+    for side in SIDES:
+        b.tube((side * 0.15, 1.1, 0), (side * 0.5, 1.1, 0), 0.085, "fabric_red", end_radius=0.1, sides=10)
+        for i in range(5):  # Straw sticks out of the sleeves and the shirt
+            turn = math.tau * i / 5
+            b.tube((side * 0.48, 1.1, 0), (side * 0.64, 1.1 + 0.07 * math.sin(turn), 0.07 * math.cos(turn)), 0.014, "straw", sides=5)
+        for i in range(5):
+            x = -0.16 + i * 0.08
+            b.tube((x, 0.68, side * 0.06), (x * 1.2, 0.5, side * 0.09), 0.02, "straw", sides=5)
+        for x in (-0.06, 0.06):
+            b.ball((x, 1.42, side * 0.15), (0.022, 0.028, 0.015), "ink")
+        b.box((0, 1.33, side * 0.15), (0.11, 0.015, 0.02), "ink", bevel=0)
+    b.ball((0, 1.38, 0), (0.17, 0.18, 0.16), "cream", detail=2)
+    b.tube((0, 1.5, 0), (0, 1.53, 0), 0.3, "straw", sides=16)
+    b.tube((0, 1.52, 0), (0, 1.7, 0), 0.16, "straw", end_radius=0.1, sides=14)
+
+
 def stained_glass(b):
     # Hangs on a wall that ends at the middle of its tile, like a painting.
     b._extrude(
@@ -1742,6 +1916,16 @@ MODELS = {
     "pea_plants": pea_plants,
     "pea_plants_idle": pea_plants_idle,
     "stained_glass": stained_glass,
+    "carrot_bed": carrot_bed,
+    "cabbage_bed": cabbage_bed,
+    "tomato_bed": tomato_bed,
+    "flower_bed": flower_bed,
+    "sunflowers": sunflowers,
+    "hedge": hedge,
+    "garden_arch": garden_arch,
+    "garden_path": garden_path,
+    "beehive": beehive,
+    "scarecrow": scarecrow,
     "stained_glass_glow": stained_glass_pane,
     **BUILDING_PARTS,
     **PUZZLE_PARTS,
