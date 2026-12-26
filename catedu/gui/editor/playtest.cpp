@@ -60,6 +60,8 @@ int show_yesno(UiPass &user, const char *msg)
 #define CHARACTER_SIZE 0.8f
 // Characters give up on a path when the next point takes longer than this.
 #define STUCK_SECONDS 1.5f
+// People this close to the player join in when they dance, in tiles.
+#define DANCE_DISTANCE 6.0f
 
 // The square around the middle of an object
 static Rect square_around(const Object &object, float size)
@@ -306,6 +308,8 @@ void Playtest::step(Input &input, GuiTransition &transition)
     {
         movement *= 0.6f;
     }
+    // Dancers face the camera, which looks the other way inside.
+    Vector2 to_camera = {0, world.current->interior ? 1.0f : -1.0f};
     Object *player_object = nullptr;
     for (auto &obj : iter(world.current->objects))
     {
@@ -323,8 +327,7 @@ void Playtest::step(Input &input, GuiTransition &transition)
                 obj.motion.dancing = !obj.motion.dancing;
                 if (obj.motion.dancing)
                 {
-                    // Dance for the camera, which looks the other way inside.
-                    obj.motion.face({0, world.current->interior ? 1.0f : -1.0f});
+                    obj.motion.face(to_camera);
                 }
             }
         }
@@ -360,7 +363,26 @@ void Playtest::step(Input &input, GuiTransition &transition)
     {
         PhysicsBody &b = physics.bodies.get_assert(npc.body);
         Vector2 pos = rect_center(b.area);
-        
+
+        // They stop what they were doing, and go on with it after the dance.
+        CharacterMotion &motion = npc.obj->motion;
+        bool joins = player_object && player_object->motion.dancing &&
+                     npc.obj->type == Object::Type::npc &&
+                     vector2_length(pos - player_pos) < DANCE_DISTANCE;
+        if (joins && !motion.dancing)
+        {
+            motion.face(to_camera);
+            if (motion.dance == 0)
+            {
+                motion.beat = player_object->motion.beat;
+            }
+        }
+        motion.dancing = joins;
+        if (joins)
+        {
+            continue;
+        }
+
         if (npc.path_index >= npc.path_count) {
             if (npc.state == NpcState::going_to_work) {
                 npc.state = NpcState::working;

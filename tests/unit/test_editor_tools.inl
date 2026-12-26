@@ -1635,6 +1635,50 @@ TEST(Playtest, PlayerDancesUntilTheyDoSomethingElse)
     }
 }
 
+TEST(Playtest, PeopleNearbyJoinTheDance)
+{
+    World world = World::create();
+    world.first->place_object({Object::Type::player, 0, 0, 0});
+    world.first->place_object({Object::Type::npc, 0, 3, 0});
+    world.first->place_object({Object::Type::npc, 0, 30, 0});
+    world.first->place_object({Object::Type::animal, 0, -3, 0});
+    Playtest playtest = Playtest::create(world);
+    playtest.current = nullptr;
+
+    Object *player = nullptr, *near = nullptr, *far = nullptr, *sheep = nullptr;
+    for (auto &obj : iter(playtest.world.current->objects))
+    {
+        (obj.type == Object::Type::player   ? player
+         : obj.type == Object::Type::animal ? sheep
+         : obj.x < 10                       ? near
+                                            : far) = &obj;
+    }
+    REQUIRE_TRUE(player && near && far && sheep);
+
+    GuiTransition transition = GuiTransition::create();
+    Input input = {};
+    input.k[SAPP_KEYCODE_F].pressed = true;
+    playtest.simulate(input, transition, 1);
+    input = {};
+    float x = near->x, y = near->y;
+    // Longer than anyone waits before they walk somewhere
+    playtest.simulate(input, transition, 600);
+
+    CHECK(player->motion.dancing);
+    CHECK(near->motion.dancing);
+    CHECK_FALSE(far->motion.dancing);
+    CHECK_FALSE(sheep->motion.dancing);
+    // In time with the player, and in place
+    CHECK(fabsf(near->motion.beat - player->motion.beat) < 0.001f);
+    CHECK(near->x == x && near->y == y);
+
+    // Everyone stops when the player does.
+    input.k[SAPP_KEYCODE_F].pressed = true;
+    playtest.simulate(input, transition, 1);
+    CHECK_FALSE(near->motion.dancing);
+    playtest.destroy();
+}
+
 TEST(Playtest, PeopleFaceEachOtherToTalk)
 {
     World world = World::create();
